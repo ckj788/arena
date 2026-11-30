@@ -1,5 +1,12 @@
 import type { NextConfig } from "next";
 
+const tagManagerOrigin = process.env.VERCEL_ENV === "production"
+  ? " https://www.googletagmanager.com"
+  : "";
+const analyticsOrigins = tagManagerOrigin
+  ? `${tagManagerOrigin} https://*.google-analytics.com https://*.google.com`
+  : "";
+
 const nextConfig: NextConfig = {
   // Keep explicit, local-only fixture tests out of the normal dev/build cache.
   distDir: process.env.INDIECLASH_SAFETY_FIXTURE === "1" ? ".next-fixture" : ".next",
@@ -32,14 +39,14 @@ const nextConfig: NextConfig = {
             value: [
               "default-src 'self'",
               "base-uri 'self'",
-              "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://vitals.vercel-insights.com https://va.vercel-scripts.com",
+              `connect-src 'self' https://*.supabase.co wss://*.supabase.co https://vitals.vercel-insights.com https://va.vercel-scripts.com${analyticsOrigins}`,
               "font-src 'self' data:",
               "form-action 'self'",
               "frame-ancestors 'none'",
               "img-src 'self' data: blob: https:",
               "object-src 'none'",
               process.env.NODE_ENV === "production"
-                ? "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com"
+                ? `script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com${tagManagerOrigin}`
                 : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com",
               "style-src 'self' 'unsafe-inline'",
               ...(process.env.NODE_ENV === "production" ? ["upgrade-insecure-requests"] : []),

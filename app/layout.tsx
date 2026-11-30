@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Outfit } from "next/font/google";
+import Script from "next/script";
 import { Analytics } from "@vercel/analytics/react";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
@@ -80,6 +81,19 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col bg-background text-foreground">
         <SubmissionAccessProvider>{children}</SubmissionAccessProvider>
         <Analytics />
+        {process.env.VERCEL_ENV === "production" && (
+          <>
+            <Script id="google-tag-manager-init" strategy="afterInteractive">
+              {`window.dataLayer = window.dataLayer || [];
+                function gtag() { window.dataLayer.push(arguments); }
+                gtag('js', new Date());`}
+            </Script>
+            <Script
+              src="https://www.googletagmanager.com/gtm.js?id=GTM-KCDC443X"
+              strategy="afterInteractive"
+            />
+          </>
+        )}
       </body>
     </html>
   );
