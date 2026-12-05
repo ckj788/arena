@@ -6,9 +6,10 @@ const base = process.env.UI_TEST_URL || 'http://127.0.0.1:3164';
 assert(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
 assert.equal(process.env.INDIECLASH_CACHE_MUTATION_FIXTURE, '1', 'Run only against the explicitly opted-in mutation fixture server');
 const manifest = JSON.parse(fs.readFileSync('.next-fixture/prerender-manifest.json', 'utf8'));
-for (const path of ['/', '/products', '/champions', '/underrated', '/resources/startup-launch-directories', '/products/safety-fixture-0']) {
+for (const path of ['/', '/products', '/champions', '/resources/startup-launch-directories', '/products/safety-fixture-0']) {
   assert.equal(manifest.routes[path].initialRevalidateSeconds, 3600, `Unexpected ISR interval for ${path}`);
 }
+assert(!manifest.routes['/underrated'], 'Each discovery visit must get a fresh initial order');
 assert.equal(manifest.routes['/arena'].initialRevalidateSeconds, 300);
 const hash = value => createHash('sha256').update(value).digest('hex');
 async function read(path, status = 200) {

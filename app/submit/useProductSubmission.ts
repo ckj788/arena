@@ -75,7 +75,7 @@ export default function useProductSubmission({
   } = fields;
   const normalizedProductUrl = normalizeProductWebsite(newUrl);
   const duplicateProduct = useMemo(
-    () => normalizedProductUrl ? findProductWithSameDomain(products, normalizedProductUrl, editingProduct) : undefined,
+    () => !editingProduct && normalizedProductUrl ? findProductWithSameDomain(products, normalizedProductUrl) : undefined,
     [products, normalizedProductUrl, editingProduct],
   );
 
@@ -300,9 +300,9 @@ export default function useProductSubmission({
     e.preventDefault();
     if (submitPendingRef.current || preparingScreenshot) return;
     setSubmitError(null);
-    if (!newCategory) { setSubmitError("Please choose a primary category."); return; }
+    if (!editingProduct && !newCategory) { setSubmitError("Please choose a primary category."); return; }
     if (newPricingModel === "unspecified") { setSubmitError("Please choose a pricing model."); return; }
-    if (!newMaker.trim()) { setSubmitError("Please enter the maker name."); return; }
+    if (!editingProduct && !newMaker.trim()) { setSubmitError("Please enter the maker name."); return; }
 
     if (isPaidSubmission) {
       if (!(e.currentTarget as HTMLFormElement).reportValidity()) return;
@@ -345,13 +345,13 @@ export default function useProductSubmission({
       setIsAuthOpen(true);
       return;
     }
-    if (!newTitle || !newTagline || !newUrl || !newDescription) {
+    if (!editingProduct && (!newTitle || !newTagline || !newUrl || !newDescription)) {
       const message = "Please fill in the title, tagline, URL, and description.";
       synthClick(150, "sawtooth", 0.12);
       setSubmitError(message);
       return;
     }
-    if (!normalizedProductUrl) {
+    if (!editingProduct && !normalizedProductUrl) {
       setSubmitError("Please enter a valid public website URL, such as https://example.com.");
       return;
     }
@@ -372,7 +372,7 @@ export default function useProductSubmission({
     }
     const pricingDetails = pricingDraft ? normalizeProductPricing(pricingDraft) : null;
 
-    const normalizedUrl = normalizedProductUrl;
+    const normalizedUrl = normalizedProductUrl ?? newUrl;
 
     isSyncLockedRef.current = true;
     publicRevisionRef.current += 1;
@@ -392,28 +392,26 @@ export default function useProductSubmission({
           uploadedScreenshot[i] = await uploadArenaLogo(uploadedScreenshot[i]);
           setNewScreenshot([...uploadedScreenshot]);
         }
-        const input = {
-          title: newTitle,
-          tagline: newTagline,
-          url: normalizedUrl,
-          makerName,
-          makerTwitter,
-          makerAvatar,
-          logo: uploadedLogo,
-          screenshot: uploadedScreenshot[0] || "",
-          screenshots: uploadedScreenshot,
-          description: newDescription,
-          category: newCategory || undefined,
-          pricingModel: newPricingModel,
-          ...(pricingDetails || editingProduct ? { pricingDetails } : {}),
-          platforms: newPlatforms.split(",").map((item) => item.trim()).filter(Boolean),
-          targetAudience: newTargetAudience,
-          makerStory: newMakerStory,
-          feedbackRequest: newFeedbackRequest,
+        const editable = {
+          logo: uploadedLogo, screenshot: uploadedScreenshot[0] || "", screenshots: uploadedScreenshot,
+          description: newDescription, pricingModel: newPricingModel, targetAudience: newTargetAudience,
         };
         newProd = editingProduct
-          ? await updateArenaProduct(editingProduct.id, input)
-          : await submitArenaProduct(input);
+          ? await updateArenaProduct(editingProduct.id, { ...editable, pricingDetails })
+          : await submitArenaProduct({
+              ...editable, title: newTitle, tagline: newTagline, url: normalizedUrl,
+              makerName, makerTwitter, makerAvatar, category: newCategory || undefined,
+              ...(pricingDetails ? { pricingDetails } : {}),
+              platforms: newPlatforms.split(",").map(item => item.trim()).filter(Boolean),
+              makerStory: newMakerStory, feedbackRequest: newFeedbackRequest,
+            });
+      } else if (editingProduct) {
+        const original = products.find(product => product.id === editingProduct.id) ?? editingProduct;
+        newProd = {
+          ...original, logo: newLogo, screenshot: newScreenshot[0], screenshots: newScreenshot,
+          description: newDescription, pricingModel: newPricingModel, pricingDetails: pricingDetails ?? undefined,
+          targetAudience: newTargetAudience || undefined, updatedAt: new Date().toISOString(),
+        };
       } else {
         let parsedSlug = newTitle.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
         try {
@@ -426,8 +424,7 @@ export default function useProductSubmission({
           uniqueSlug = `${parsedSlug}-${Math.random().toString(36).slice(2, 8)}`;
         }
         newProd = {
-          ...(editingProduct || {}),
-          id: editingProduct?.id || uniqueSlug,
+          id: uniqueSlug,
           title: newTitle,
           tagline: newTagline,
           url: normalizedUrl,
@@ -437,12 +434,12 @@ export default function useProductSubmission({
           logo: newLogo,
           screenshot: newScreenshot[0],
           screenshots: newScreenshot,
-          submittedAt: editingProduct?.submittedAt || new Date().toISOString(),
-          queueStatus: editingProduct?.queueStatus || "waiting",
-          votesCount: editingProduct?.votesCount || 0,
+          submittedAt: new Date().toISOString(),
+          queueStatus: "waiting",
+          votesCount: 0,
           creatorUsername: mockUserTwitter,
           creator_uid: userSupabaseId,
-          arenaEnqueued: editingProduct?.arenaEnqueued || false,
+          arenaEnqueued: false,
           description: newDescription,
           category: newCategory || undefined,
           pricingModel: newPricingModel,
@@ -451,10 +448,10 @@ export default function useProductSubmission({
           targetAudience: newTargetAudience || undefined,
           makerStory: newMakerStory || undefined,
           feedbackRequest: newFeedbackRequest || undefined,
-          publishedAt: editingProduct?.publishedAt || new Date().toISOString(),
+          publishedAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
-          qualifiedImpressions: editingProduct?.qualifiedImpressions || 0,
-          exposureStatus: editingProduct?.exposureStatus || "new",
+          qualifiedImpressions: 0,
+          exposureStatus: "new",
         };
       }
 

@@ -35,7 +35,7 @@ for (const invalid of [undefined, null, '', 'enterprise', '__proto__', ['free'],
   assert.equal(plans.getSubmissionPlan(invalid), undefined);
 }
 
-const picker = load('app/submit/PlanPicker.tsx', { '@/lib/submissionPlans': plans, 'next/navigation': { useRouter: () => ({ push() {} }) }, './DirectoryCheckout': { useDirectoryCheckout: () => ({ forPlan: () => ({ disabled: true }) }) } }).default;
+const picker = load('app/submit/PlanPicker.tsx', { './FreeListingAction': { default: () => null }, '@/lib/submissionPlans': plans, 'next/navigation': { useRouter: () => ({ push() {} }) }, './DirectoryCheckout': { useDirectoryCheckout: () => ({ forPlan: () => ({ disabled: true }) }) } }).default;
 const pickerHtml = renderToStaticMarkup(React.createElement(picker));
 assert.equal((pickerHtml.match(/type="radio"/g) || []).length, 0);
 assert.equal((pickerHtml.match(/class="launch-plan-card/g) || []).length, 3);
@@ -63,10 +63,11 @@ const detailsPage = load('app/submit/details/page.tsx', {
   '@/lib/submissionPlans': plans,
   '@/lib/server/launchPayments': { UUID_PATTERN: /^[0-9a-f-]{36}$/ },
   './PaidOrderDetails': { default: () => null },
+  './FreeListingGate': { default: () => null },
 });
 const freeElement = await detailsPage.default({ searchParams: Promise.resolve({ plan: 'free' }) });
-assert.equal(freeElement.props.submissionPlan, 'free');
-assert.equal(freeElement.props.initialProducts.length, 0);
+assert.equal(freeElement.props.children.props.submissionPlan, 'free');
+assert.equal(freeElement.props.children.props.initialProducts.length, 0);
 for (const plan of ['starter', 'growth', 'pro']) await assert.rejects(detailsPage.default({ searchParams: Promise.resolve({ plan }) }), new RegExp(`REDIRECT:/submit/checkout\\?plan=${plan}`));
 const paidElement = await detailsPage.default({ searchParams: Promise.resolve({ order: '11111111-1111-4111-8111-111111111111' }) });
 assert.equal(paidElement.props.orderId, '11111111-1111-4111-8111-111111111111');

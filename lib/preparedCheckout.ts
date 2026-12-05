@@ -1,7 +1,7 @@
 import { authenticatedJson } from "./arenaApi";
 import type { SubmissionPlanId } from "./submissionPlans";
 
-type Checkout = { userId: string; orderId: string; url: string };
+type Checkout = { userId: string; orderId: string; sessionId?: string; url: string };
 type Attempt = { requestId: string; startedAt: number; requested?: boolean; promise?: Promise<Checkout>; result?: Checkout };
 const attempts = new Map<string, Attempt>();
 export const CHECKOUT_PREPARATION_LIFETIME = 15 * 60_000;

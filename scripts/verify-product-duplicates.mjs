@@ -120,8 +120,9 @@ rows.push({ ...row(legacy.id, legacy.url), [prefix + 'domain_key']: null });
 await admin.updateOwnedProduct(user, legacy.id, { ...base, url: 'https://WWW.Baidu.com/new' });
 assert.equal(updates, 1);
 rows.push(row('other', 'https://other.example.com'));
-await assert.rejects(admin.updateOwnedProduct(user, 'other', base), duplicate);
-assert.equal(updates, 1, 'changing another profile to an occupied domain is blocked');
+await admin.updateOwnedProduct(user, 'other', base);
+assert.equal(rows.at(-1)[prefix + 'url'], 'https://other.example.com', 'update never changes the website');
+assert.equal(updates, 2);
 await assert.rejects(admin.updateOwnedProduct({ id: 'not-owner' }, original.id, base), error => error.status === 403);
 
 rows = []; race = true;

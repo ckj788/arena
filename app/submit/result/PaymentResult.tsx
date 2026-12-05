@@ -9,6 +9,7 @@ import { getSubmissionPlan, launchOrderDashboardPath } from "@/lib/submissionPla
 import { supabase } from "@/lib/supabaseClient";
 import { OAUTH_RETURN_TO_KEY, OAUTH_SUBMISSION_TARGET_KEY } from "@/lib/browserOAuth";
 import { withDeadline } from "@/lib/requestSafety";
+import { forgetCheckout, rememberCheckout } from "@/lib/pendingCheckout";
 import { useSubmissionAccess } from "@/app/components/SubmissionAccess";
 
 type Order = { id: string; plan: string; amount_total: number; currency: string; status: "pending" | "paid" | "expired" | "failed"; created_at: string; paid_at: string | null; details_submitted_at: string | null; product_id?: string | null };
@@ -59,8 +60,16 @@ function PaymentReceipt({ orderId, sessionId, canReconcile }: Props) {
         const session = await withDeadline(supabase.auth.getSession(), 10_000);
         if (session.error) throw session.error;
         if (!session.data.session) { if (!disposed) { setOrder(null); setNeedsSignIn(true); } return; }
-        const result = await readOrder();
         if (disposed) return;
+        const ownerId = session.data.session.user.id;
+        if (sessionId && canReconcile) rememberCheckout(ownerId, orderId, sessionId);
+        const result = await readOrder();
+        if (result?.status === "paid") forgetCheckout(ownerId, orderId);
+        if (disposed) return;
+        if (result?.plan === "slot" && result.status === "paid" && !result.details_submitted_at) {
+          router.replace(`/submit/details?order=${result.id}`);
+          return;
+        }
         setOrder(result);
         setError("");
         setNeedsSignIn(false);
@@ -81,7 +90,7 @@ function PaymentReceipt({ orderId, sessionId, canReconcile }: Props) {
     }
     void check();
     return () => { disposed = true; clearTimeout(timer); };
-  }, [orderId, sessionId, canReconcile, refresh]);
+  }, [orderId, sessionId, canReconcile, refresh, router]);
 
   async function signIn(selected: "google" | "github") {
     if (provider || !supabase) return;
@@ -123,7 +132,7 @@ function PaymentReceipt({ orderId, sessionId, canReconcile }: Props) {
     {waiting && !order && !error && <p>We’re confirming your payment. Keep this page open or refresh the order in a moment.</p>}
     {order && <>
       <dl><dt>Plan</dt><dd>{getSubmissionPlan(order.plan)?.name}</dd><dt>Total</dt><dd>{new Intl.NumberFormat("en-US", { style: "currency", currency: order.currency }).format(order.amount_total / 100)}</dd><dt>Order reference</dt><dd>{order.id}</dd></dl>
-      <p>{order.status === "paid" ? order.details_submitted_at ? "Payment and product details received. Your order is ready for manual review before fulfillment." : "Payment confirmed — awaiting product details. Add your product information and images now, or continue later from Dashboard. You do not need to pay again." : order.status === "pending" ? "Payment confirmation can take a moment. If you have already paid, keep this order reference and check again; do not make another payment." : "No fulfillment has started for this order. If your bank shows a charge, contact support with this order reference before paying again."}</p>
+      <p>{order.status === "paid" ? order.details_submitted_at ? order.plan === "slot" ? "Your product profile has been published." : "Payment and product details received. Your order is ready for manual review before fulfillment." : "Payment confirmed — awaiting product details. Add your product information and images now, or continue later from Dashboard. You do not need to pay again." : order.status === "pending" ? "Payment confirmation can take a moment. If you have already paid, keep this order reference and check again; do not make another payment." : "No fulfillment has started for this order. If your bank shows a charge, contact support with this order reference before paying again."}</p>
       {awaitingDetails && <p><Link href={`/submit/details?order=${order.id}`} className="exhibition-button">Tell us what you build</Link></p>}
       {order.product_id && <p><Link href={`/products/${encodeURIComponent(order.product_id)}`} className="submission-back-link">View product profile →</Link></p>}
       {order.status === "paid" && order.details_submitted_at && <p><button type="button" className="submission-back-link" onClick={() => void startAnotherLaunch()}>Start a separate launch order →</button></p>}

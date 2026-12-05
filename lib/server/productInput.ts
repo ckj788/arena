@@ -56,11 +56,15 @@ function safeScreenshot(value: unknown): string {
   return screenshot;
 }
 
-export function parseProductInput(body: unknown): NewProductInput {
+function productBody(body: unknown) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new HttpError(400, "Invalid request body.");
   }
-  const value = body as Record<string, unknown>;
+  return body as Record<string, unknown>;
+}
+
+export function parseProductEdit(body: unknown) {
+  const value = productBody(body);
   let screenshots: string[] | undefined;
   if (value.screenshots !== undefined) {
     if (!Array.isArray(value.screenshots) || value.screenshots.length > 5) throw new HttpError(400, "Upload no more than 5 product images.");
@@ -71,11 +75,6 @@ export function parseProductInput(body: unknown): NewProductInput {
     });
   }
 
-  const makerTwitter = requiredText(value.makerTwitter, "Maker handle", 1, 50);
-  const category = requiredText(value.category, "Primary category", 1, 40);
-  if (!PRODUCT_CATEGORIES.some((item) => item.value === category)) {
-    throw new HttpError(400, "Invalid product category.");
-  }
   const pricingModel = requiredText(value.pricingModel, "Pricing model", 1, 40);
   if (pricingModel === "unspecified") throw new HttpError(400, "Please choose a pricing model.");
   if (!PRICING_MODELS.some((item) => item.value === pricingModel)) {
@@ -84,22 +83,34 @@ export function parseProductInput(body: unknown): NewProductInput {
   const pricingError = productPricingError(value.pricingDetails, pricingModel as NewProductInput["pricingModel"]);
   if (pricingError) throw new HttpError(400, pricingError);
   return {
+    logo: safeLogo(value.logo),
+    screenshot: screenshots !== undefined ? screenshots[0] || "" : safeScreenshot(value.screenshot),
+    screenshots,
+    description: requiredText(value.description, "Description", 80, 2_000),
+    pricingModel: pricingModel as NewProductInput["pricingModel"],
+    ...(value.pricingDetails !== undefined ? {
+      pricingDetails: value.pricingDetails === null ? null : normalizeProductPricing(value.pricingDetails as PricingDraft),
+    } : {}),
+    targetAudience: optionalText(value.targetAudience, "Target audience", 300),
+  };
+}
+
+export function parseProductInput(body: unknown): NewProductInput {
+  const value = productBody(body);
+  const makerTwitter = requiredText(value.makerTwitter, "Maker handle", 1, 50);
+  const category = requiredText(value.category, "Primary category", 1, 40);
+  if (!PRODUCT_CATEGORIES.some((item) => item.value === category)) {
+    throw new HttpError(400, "Invalid product category.");
+  }
+  return {
+    ...parseProductEdit(value),
     title: requiredText(value.title, "Title", 2, 80),
     tagline: requiredText(value.tagline, "Tagline", 10, 240),
     url: safeHttpUrl(value.url, "Product URL"),
     makerName: requiredText(value.makerName, "Maker name", 1, 80),
     makerTwitter: makerTwitter.startsWith("@") ? makerTwitter : `@${makerTwitter}`,
-    logo: safeLogo(value.logo),
-    screenshot: screenshots !== undefined ? screenshots[0] || "" : safeScreenshot(value.screenshot),
-    screenshots,
-    description: requiredText(value.description, "Description", 80, 2_000),
     category: category as NewProductInput["category"],
-    pricingModel: pricingModel as NewProductInput["pricingModel"],
-    ...(value.pricingDetails !== undefined ? {
-      pricingDetails: value.pricingDetails === null ? null : normalizeProductPricing(value.pricingDetails as PricingDraft),
-    } : {}),
     platforms: stringList(value.platforms, "Platforms"),
-    targetAudience: optionalText(value.targetAudience, "Target audience", 300),
     makerStory: optionalText(value.makerStory, "Maker story", 1_000),
     feedbackRequest: optionalText(value.feedbackRequest, "Feedback request", 500),
   };

@@ -134,11 +134,14 @@ export async function authenticateRequest(request: Request): Promise<Authenticat
   return { user: data.user, accessToken, client };
 }
 
-export function getAdminClient(): SupabaseClient {
+export function getAdminClient(context?: "listing"): SupabaseClient {
   const supabaseUrl = requireEnvironmentValue("NEXT_PUBLIC_SUPABASE_URL");
   const serviceRoleKey = requireEnvironmentValue("SUPABASE_SERVICE_ROLE_KEY");
 
   return createClient(supabaseUrl, serviceRoleKey, {
+    ...(context === "listing" && process.env.NODE_ENV === "development" &&
+      /^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY?.trim() ?? "")
+      ? { global: { headers: { "x-indieclash-listing-mode": "test" } } } : {}),
     auth: {
       autoRefreshToken: false,
       detectSessionInUrl: false,

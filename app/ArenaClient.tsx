@@ -14,6 +14,7 @@ import ProductFields from "./submit/ProductFields";
 import useProductSubmission, { OAUTH_SUBMIT_DRAFT_KEY } from "./submit/useProductSubmission";
 import { gsap } from "gsap";
 import { withDeadline } from "@/lib/requestSafety";
+import { clearDashboardCache, readDashboardCache, writeDashboardCache } from "@/lib/dashboardCache";
 import { Product, Match, Bracket } from "@/lib/mockData";
 import {
   loadProducts,
@@ -30,6 +31,7 @@ import {
   saveLocalPastChampions
 } from "@/lib/arenaStore";
 import {
+  ApiRequestError,
   AuthSessionExpiredError,
   castArenaVote,
   enqueueArenaProduct,
@@ -162,6 +164,7 @@ export default function ArenaClient({
   const { requestSubmission } = useSubmissionAccess();
   const selectedSubmissionPlan = getSubmissionPlan(submissionPlan);
   const isSubmissionPage = Boolean(selectedSubmissionPlan);
+  const isListingSlot = submissionPlan === "slot";
   const isPaidSubmission = Boolean(selectedSubmissionPlan?.price);
   const SubmissionContainer = isSubmissionPage ? "main" : "div";
   const arenaRootRef = useRef<HTMLDivElement | null>(null);
@@ -235,6 +238,7 @@ export default function ArenaClient({
   const retryOwnership = useCallback(() => setOwnershipRevision((value) => value + 1), []);
   useEffect(() => {
     const onSessionExpired = () => {
+      clearDashboardCache();
       setUserLoggedIn(false);
       setUserSupabaseId("");
       setUserEmail("");
@@ -251,13 +255,24 @@ export default function ArenaClient({
     let active = true;
     void Promise.resolve().then(async () => {
       if (!active) return;
-      setOwnership((previous) => ({ userId: userSupabaseId, status: "loading", ids: previous.userId === userSupabaseId ? previous.ids : [], products: previous.userId === userSupabaseId ? previous.products : [] }));
+      const cached = readDashboardCache("products", userSupabaseId);
+      setOwnership({ userId: userSupabaseId, status: cached ? "ready" : "loading", ids: cached?.productIds ?? [], products: cached?.products ?? [] });
       try {
-        const result = await fetchOwnedArenaProducts();
-        if (active) setOwnership({ userId: userSupabaseId, status: "ready", ids: result.productIds, products: result.products });
+        const result = await fetchOwnedArenaProducts(userSupabaseId);
+        if (active) {
+          writeDashboardCache("products", userSupabaseId, result);
+          setOwnership({ userId: userSupabaseId, status: "ready", ids: result.productIds, products: result.products });
+        }
       } catch (error) {
         if (error instanceof AuthSessionExpiredError) return;
-        if (active) setOwnership((previous) => ({ ...previous, status: "error", error: error instanceof Error ? error.message : "Please try again." }));
+        if (!active) return;
+        const denied = error instanceof ApiRequestError && [401, 403].includes(error.status);
+        if (denied) clearDashboardCache();
+        if (cached?.products.length && !denied) {
+          setOwnership({ userId: userSupabaseId, status: "ready", ids: cached.productIds, products: cached.products, error: "Showing saved products. Your latest changes could not be loaded." });
+        } else {
+          setOwnership({ userId: userSupabaseId, status: "error", ids: [], products: [], error: error instanceof Error ? error.message : "Please try again." });
+        }
       }
     });
     return () => { active = false; };
@@ -430,6 +445,7 @@ export default function ArenaClient({
         if (session?.user) {
           handleUserSession(session.user);
         } else if (event === "SIGNED_OUT") {
+          clearDashboardCache();
           setUserLoggedIn(false);
           setUserSupabaseId("");
           setMockUserTwitter("");
@@ -2065,7 +2081,7 @@ export default function ArenaClient({
             <button type="button" onClick={changeSubmissionPlan} className="submission-back-link">{paidOrderId ? "← Dashboard" : "← Choose your plan"}</button>
             <p className="exhibition-kicker">{paidOrderId ? "03" : "02"} / Your product, properly introduced</p>
             <h1>Tell us what you’re building<span>.</span></h1>
-            <p>{isPaidSubmission ? "Your payment is confirmed. Add your product details and previous directory submissions to prepare your launch. You can save a draft and finish later." : "Create your free Indie Clash product profile. You can join the Arena later, on your terms."}</p>
+            <p>{isListingSlot ? "Your additional listing is paid. Add your product details to publish." : isPaidSubmission ? "Your payment is confirmed. Add your product details and previous directory submissions to prepare your launch. You can save a draft and finish later." : "Create your free Indie Clash product profile. You can join the Arena later, on your terms."}</p>
           </div>}
           {!isSubmissionPage && <div
             className="absolute inset-0 bg-black/45 backdrop-blur-sm animate-fade-in"
@@ -2089,8 +2105,8 @@ export default function ArenaClient({
 
             <p className="text-zinc-600 font-sans text-[11px] leading-relaxed">
               {editingProduct
-                ? "Complete this permanent profile without changing its URL, submission date, votes, or Arena history."
-                : isPaidSubmission ? "Publish your product profile and provide the details for your directory submission service."
+                ? "Update the description, pricing, audience, logo, or images for this product."
+                : isListingSlot ? "Add the details for your new product profile." : isPaidSubmission ? "Publish your product profile and provide the details for your directory submission service."
                 : "Publish a permanent product profile first. Arena participation is optional and can be enabled from your Dashboard after submission."}
             </p>
 
@@ -2135,9 +2151,9 @@ export default function ArenaClient({
               className="space-y-4 text-left"
             >
               <fieldset disabled={isSubmittingProduct} className="submission-form-fields">
-              {isPaidSubmission && <ServiceFields value={serviceDetails} onChange={setServiceDetails} />}
-              <ProductFields fields={fields} normalizedProductUrl={normalizedProductUrl} duplicateProduct={duplicateProduct}
-                isPaidSubmission={isPaidSubmission} isSubmittingProduct={isSubmittingProduct} setSubmitError={setSubmitError} />
+              {isPaidSubmission && !isListingSlot && <ServiceFields value={serviceDetails} onChange={setServiceDetails} />}
+              <ProductFields editing={Boolean(editingProduct)} fields={fields} normalizedProductUrl={normalizedProductUrl} duplicateProduct={duplicateProduct}
+                isPaidSubmission={isPaidSubmission && !isListingSlot} isSubmittingProduct={isSubmittingProduct} setSubmitError={setSubmitError} />
 
               {(submitError || (isPaidSubmission && authError)) && (
                 <div
@@ -2148,7 +2164,7 @@ export default function ArenaClient({
                   {submitError || authError}
                 </div>
               )}
-              {isPaidSubmission && <label className="submission-consent"><input type="checkbox" required checked={serviceDetails.consent} onChange={event => setServiceDetails({ ...serviceDetails, consent: event.target.checked })} /><span>I am authorized to submit this product and allow Indie Clash and its fulfillment partner to use these details for directory submissions and delivery reports.</span></label>}
+              {isPaidSubmission && !isListingSlot && <label className="submission-consent"><input type="checkbox" required checked={serviceDetails.consent} onChange={event => setServiceDetails({ ...serviceDetails, consent: event.target.checked })} /><span>I am authorized to submit this product and allow Indie Clash and its fulfillment partner to use these details for directory submissions and delivery reports.</span></label>}
               <div className={isPaidSubmission ? "sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 bg-white py-4" : isSubmissionPage ? "flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 bg-white pt-6" : "sticky -bottom-4 sm:-bottom-6 z-20 flex justify-end gap-3 border-t border-zinc-200/80 bg-white py-4"}>
                 <button
                   type="button"
@@ -2162,7 +2178,7 @@ export default function ArenaClient({
                 {isSavingDraft && <span role="status" className="text-xs text-zinc-500">Saving…</span>}
                 <button
                   type="submit"
-                  disabled={isSubmittingProduct || isSavingDraft || preparingScreenshot || (isPaidSubmission && !serviceDetails.consent) || (!isPaidSubmission && Boolean(duplicateProduct))}
+                  disabled={isSubmittingProduct || isSavingDraft || preparingScreenshot || (isPaidSubmission && !isListingSlot && !serviceDetails.consent) || (!isPaidSubmission && Boolean(duplicateProduct))}
                   className="min-w-28 px-5 py-2 bg-zinc-900 hover:bg-zinc-800 text-white font-semibold rounded-lg text-xs shadow-xs transition duration-150 cursor-pointer disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500"
                 >
                   {preparingScreenshot ? "Preparing image…" : isSubmittingProduct ? (editingProduct ? "Saving…" : "Submitting…") : editingProduct ? "Save Changes" : isPaidSubmission ? "Send product details →" : isSubmissionPage ? "Publish for free →" : "Submit Project"}
@@ -2174,11 +2190,11 @@ export default function ArenaClient({
           {isSubmissionPage && selectedSubmissionPlan && <aside id="submission-summary" className="submission-summary" aria-label="Selected plan">
             <p className="launch-eyebrow">Your launch plan</p>
             <div className="submission-summary-name"><h2>{selectedSubmissionPlan.name}</h2><span>${selectedSubmissionPlan.price}</span></div>
-            <p>{isPaidSubmission ? `${selectedSubmissionPlan.directories}+ directory submissions · One-time payment` : "Your product profile on Indie Clash. No payment required."}</p>
+            <p>{isListingSlot ? "One additional product profile · One-time payment" : isPaidSubmission ? `${selectedSubmissionPlan.directories}+ directory submissions · One-time payment` : "Your product profile on Indie Clash. No payment required."}</p>
             <button type="button" onClick={changeSubmissionPlan} className="submission-back-link">{paidOrderId ? "Return to Dashboard ↗" : "Change plan ↗"}</button>
             <div className="submission-summary-total"><span>{isPaidSubmission ? "Paid" : "Total today"}</span><strong>${selectedSubmissionPlan.price} USD</strong></div>
             {isPaidSubmission ? <>
-              <p className="submission-preview-note">Payment confirmed · Awaiting product details. Your order remains in Dashboard if you leave this page. Work starts after these details are submitted and reviewed.</p>
+              <p className="submission-preview-note">Payment confirmed · Awaiting product details. Your order remains in Dashboard if you leave this page. {!isListingSlot && "Work starts after these details are submitted and reviewed."}</p>
               <p className="submission-preview-note">Order reference: {paidOrderId}</p>
             </> : <p className="submission-preview-note">Your profile is free. Sign in before publishing to keep control of your product. Arena participation is always optional.</p>}
           </aside>}

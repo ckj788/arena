@@ -9,7 +9,7 @@ export async function GET(request: Request) {
     const { user, client } = await authenticateRequest(request);
     const products = await getOwnedProducts(user, client);
     return NextResponse.json(
-      { productIds: products.map((product) => product.id), products },
+      { userId: user.id, productIds: products.map((product) => product.id), products },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   } catch (error) {

@@ -171,7 +171,7 @@ export async function submitArenaProduct(input: ProductSubmission): Promise<Prod
   return result.product;
 }
 
-export async function updateArenaProduct(productId: string, input: ProductSubmission): Promise<Product> {
+export async function updateArenaProduct(productId: string, input: Pick<ProductSubmission, "logo" | "screenshot" | "screenshots" | "description" | "pricingModel" | "pricingDetails" | "targetAudience">): Promise<Product> {
   const result = await authenticatedJson<{ product: Product }>(
     `/api/arena/products/${encodeURIComponent(productId)}`,
     input,
@@ -186,8 +186,9 @@ export async function fetchOwnedArenaProductIds(): Promise<string[]> {
   return Array.isArray(result.productIds) ? result.productIds.filter((id) => typeof id === "string") : [];
 }
 
-export async function fetchOwnedArenaProducts(): Promise<{ productIds: string[]; products: Product[] }> {
-  const result = await authenticatedJson<{ productIds?: string[]; products?: Product[] }>("/api/arena/products/mine", undefined, "GET");
+export async function fetchOwnedArenaProducts(expectedUserId?: string): Promise<{ productIds: string[]; products: Product[] }> {
+  const result = await authenticatedJson<{ userId?: string; productIds?: string[]; products?: Product[] }>("/api/arena/products/mine", undefined, "GET");
+  if (expectedUserId && result.userId !== expectedUserId) throw new ApiRequestError(403, "Account changed. Please refresh.");
   if (!Array.isArray(result.productIds)) throw new Error("Unable to load your products. Please retry.");
   return { productIds: result.productIds.filter((id) => typeof id === "string"), products: Array.isArray(result.products) ? result.products : [] };
 }

@@ -5,13 +5,12 @@ import Link from "@/app/components/NavigationLink";
 import { gsap } from "gsap";
 import type { Product } from "@/lib/mockData";
 import { recordQualifiedExposure } from "@/lib/arenaApi";
-import { buildFairDiscoverySequence, hasActiveDiscoveryBoost } from "@/lib/discoveryRanking";
-import { discoverySeed, readSession, writeSession, removeSession } from "@/lib/browserStorage";
+import { hasActiveDiscoveryBoost } from "@/lib/discoveryRanking";
+import { readSession, writeSession, removeSession } from "@/lib/browserStorage";
 import { observeQualifiedExposures } from "@/lib/qualifiedExposure";
 
 
 const BATCH_SIZE = 6;
-const SEED_KEY = "indieclash_discovery_session_seed_v1";
 const SEEN_KEY = "indieclash_discovery_seen_v1";
 
 interface FairDiscoverySectionProps {
@@ -22,29 +21,17 @@ interface FairDiscoverySectionProps {
 
 function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscoverySectionProps) {
   const [batchIndex, setBatchIndex] = useState(0);
-  const [sessionSeed, setSessionSeed] = useState("initial");
   const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
   const [isVisible, setIsVisible] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [gridHeight, setGridHeight] = useState<number>();
-  // Keep the server-painted first deck while restoring the visitor seed.
-  // Only the unseen tail is reshuffled; hydration is not a Next action.
-  const [firstDeckIds] = useState(() => buildFairDiscoverySequence(products, "initial", BATCH_SIZE).slice(0, BATCH_SIZE).map(product => product.id));
-  const [isFirstPass, setIsFirstPass] = useState(true);
   const sectionRef = useRef<HTMLElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const isTransitioningRef = useRef(false);
   const recordedExposureIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    let seed = readSession(SEED_KEY);
-    if (!seed) {
-      seed = discoverySeed();
-      writeSession(SEED_KEY, seed);
-    }
-
     const restoreTimer = window.setTimeout(() => {
-      setSessionSeed(seed);
       try {
         const storedSeen = JSON.parse(readSession(SEEN_KEY) || "[]");
         if (Array.isArray(storedSeen)) {
@@ -58,13 +45,10 @@ function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscovery
     return () => window.clearTimeout(restoreTimer);
   }, []);
 
-  const sequence = useMemo(() => {
-    if (!isFirstPass) return buildFairDiscoverySequence(products, sessionSeed, BATCH_SIZE);
-    const byId = new Map(products.map(product => [product.id, product]));
-    const leading = firstDeckIds.flatMap(id => byId.has(id) ? [byId.get(id)!] : []);
-    const locked = new Set(firstDeckIds);
-    return [...leading, ...buildFairDiscoverySequence(products.filter(product => !locked.has(product.id)), sessionSeed, BATCH_SIZE)];
-  }, [products, sessionSeed, isFirstPass, firstDeckIds]);
+  const sequence = useMemo(() => [...products].sort((a, b) =>
+    Date.parse(b.publishedAt || b.submittedAt) - Date.parse(a.publishedAt || a.submittedAt)
+    || a.id.localeCompare(b.id)
+  ), [products]);
   const batchCount = Math.ceil(sequence.length / BATCH_SIZE);
   const activeBatchIndex = batchCount ? batchIndex % batchCount : 0;
   const visibleProducts = useMemo(() => {
@@ -121,7 +105,7 @@ function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscovery
       setIsTransitioning(false);
     }, 500);
     return () => { media.revert(); gsap.set(grid, { clearProps: "transform,opacity,visibility,willChange" }); window.clearTimeout(release); };
-  }, [activeBatchIndex, sessionSeed]);
+  }, [activeBatchIndex]);
 
   useEffect(() => {
     const grid = gridRef.current;
@@ -145,12 +129,8 @@ function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscovery
 
     const swapBatch = () => {
       if (activeBatchIndex >= batchCount - 1) {
-        const nextSeed = discoverySeed();
-        writeSession(SEED_KEY, nextSeed);
         removeSession(SEEN_KEY);
         setSeenIds(new Set());
-        setIsFirstPass(false);
-        setSessionSeed(nextSeed);
         setBatchIndex(0);
       } else {
         setBatchIndex((current) => current + 1);
@@ -185,11 +165,11 @@ function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscovery
         <div className="max-w-2xl">
           <div className="exhibition-section-heading"><span className="exhibition-index" aria-hidden="true">02 /</span><h2 className="exhibition-section-title">Worth a closer look</h2></div>
           <p className="mt-3 text-sm leading-6 text-zinc-600">
-            Products with fewer recorded views, shown first.
+            Explore products in order of launch, newest first.
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-          <Link href="/underrated" prefetch className="inline-flex min-h-11 items-center text-sm font-medium text-zinc-600 hover:text-zinc-950">Explore all {products.length} products →</Link>
+          <Link href="/underrated" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-zinc-600 hover:text-zinc-950">Explore all {products.length} products →</Link>
           {batchCount > 1 && <div className="flex items-center gap-4">
             <span className="text-xs tabular-nums text-zinc-500">{seenCount} of {products.length} explored</span>
             <button type="button" onClick={showNext} disabled={isTransitioning} aria-controls="discovery-grid" aria-busy={isTransitioning}

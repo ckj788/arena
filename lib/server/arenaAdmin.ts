@@ -19,7 +19,7 @@ import type { Bracket, Match, Product } from "@/lib/mockData";
 import { DB_PREFIX } from "@/lib/supabaseClient";
 import { getMillisecondsToNextNYMidnight, getRoundEndAtIso, getRoundRemainingMs } from "@/lib/timeHelpers";
 import { getAdminClient, HttpError } from "./auth";
-import { DAILY_PUBLICATION_LIMIT_MESSAGE, DUPLICATE_PRODUCT_MESSAGE, productDomainKey } from "@/lib/productSafety";
+import { FREE_LISTING_USED_MESSAGE, DUPLICATE_PRODUCT_MESSAGE, productDomainKey } from "@/lib/productSafety";
 
 type DbRow = Record<string, unknown>;
 
@@ -160,7 +160,7 @@ export function buildProductForUser(user: Pick<User, "id"> & Partial<Pick<User, 
 }
 
 export async function createProductForUser(user: User, input: NewProductInput): Promise<Product> {
-  const client = getAdminClient();
+  const client = getAdminClient("listing");
   await assertUniqueProductDomain(client, input.url);
   const id = await uniqueProductSlug(client, normalizeSlug(input.url, input.title));
   const product = buildProductForUser(user, input, id);
@@ -171,53 +171,40 @@ export async function createProductForUser(user: User, input: NewProductInput): 
     .single();
   // Another request can submit the same domain after the initial check. The
   // database rejects it; repeat the lookup to return the existing profile.
-  if (error?.code === "IC001") throw new HttpError(429, DAILY_PUBLICATION_LIMIT_MESSAGE);
+  if (error?.code === "IC001") throw new HttpError(409, FREE_LISTING_USED_MESSAGE);
   if (error && isDuplicateProductDomain(error)) await assertUniqueProductDomain(client, input.url);
   if (error || !data) databaseError("creating product", error);
   return fromDbProduct(data);
 }
 
-export async function updateOwnedProduct(user: User, productId: string, input: NewProductInput): Promise<Product> {
+export async function updateOwnedProduct(user: User, productId: string, input: Pick<NewProductInput, "logo" | "screenshot" | "screenshots" | "description" | "pricingModel" | "pricingDetails" | "targetAudience">): Promise<Product> {
   const client = getAdminClient();
   const { data: existing, error: fetchError } = await client
     .from(`${DB_PREFIX}products`)
-    .select(`${DB_PREFIX}id,${DB_PREFIX}creator_uid,${DB_PREFIX}url`)
+    .select(`${DB_PREFIX}id,${DB_PREFIX}creator_uid`)
     .eq(`${DB_PREFIX}id`, productId)
     .maybeSingle();
   if (fetchError) databaseError("loading product for profile update", fetchError);
   if (!existing) throw new HttpError(404, "Product not found.");
   const existingRow = existing as unknown as DbRow;
   if (existingRow[`${DB_PREFIX}creator_uid`] !== user.id) throw new HttpError(403, "You do not own this product.");
-  if (productDomainKey(String(existingRow[`${DB_PREFIX}url`])) !== productDomainKey(input.url)) {
-    await assertUniqueProductDomain(client, input.url, productId);
-  }
 
   const { data, error } = await client
     .from(`${DB_PREFIX}products`)
     .update({
-      [`${DB_PREFIX}title`]: input.title,
-      [`${DB_PREFIX}tagline`]: input.tagline,
-      [`${DB_PREFIX}url`]: input.url,
-      [`${DB_PREFIX}maker_name`]: input.makerName,
-      [`${DB_PREFIX}maker_twitter`]: input.makerTwitter,
       [`${DB_PREFIX}logo`]: input.logo,
       [`${DB_PREFIX}screenshot`]: input.screenshot || null,
       ...(input.screenshots !== undefined ? { [`${DB_PREFIX}screenshots`]: input.screenshots } : {}),
       [`${DB_PREFIX}description`]: input.description,
-      [`${DB_PREFIX}category`]: input.category || null,
       [`${DB_PREFIX}pricing_model`]: input.pricingModel,
       ...(input.pricingDetails !== undefined ? { [`${DB_PREFIX}pricing_details`]: input.pricingDetails } : {}),
-      [`${DB_PREFIX}platforms`]: input.platforms,
       [`${DB_PREFIX}target_audience`]: input.targetAudience || null,
-      [`${DB_PREFIX}maker_story`]: input.makerStory || null,
-      [`${DB_PREFIX}feedback_request`]: input.feedbackRequest || null,
       [`${DB_PREFIX}updated_at`]: new Date().toISOString(),
     })
     .eq(`${DB_PREFIX}id`, productId)
     .eq(`${DB_PREFIX}creator_uid`, user.id)
     .select("*")
     .single();
-  if (error && isDuplicateProductDomain(error)) await assertUniqueProductDomain(client, input.url, productId);
   if (error || !data) databaseError("updating product profile", error);
   return fromDbProduct(data);
 }

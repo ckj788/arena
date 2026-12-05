@@ -5,10 +5,13 @@ export const SUBMISSION_PLANS = [
   { id: "free", name: "Free", price: 0, directories: 0, note: "A home for your product on Indie Clash.", unitPrice: "0.00" },
 ] as const;
 
-export type SubmissionPlanId = typeof SUBMISSION_PLANS[number]["id"];
-export type SubmissionPlan = typeof SUBMISSION_PLANS[number];
+export type SubmissionPlanId = SubmissionPlan["id"];
+export type SubmissionPlan = typeof SUBMISSION_PLANS[number] | typeof listingSlot;
+
+const listingSlot = { id: "slot", name: "Product listing", price: 5.99, directories: 0, note: "One additional product profile.", unitPrice: "0.00" } as const;
 
 export function getSubmissionPlan(value: unknown): SubmissionPlan | undefined {
+  if (value === "slot") return listingSlot;
   return SUBMISSION_PLANS.find(plan => plan.id === value);
 }
 

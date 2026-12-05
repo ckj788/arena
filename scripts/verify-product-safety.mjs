@@ -57,7 +57,8 @@ assert.equal(safety.productLinkRel(paid, 'profile-website'), 'noopener noreferre
 assert.match(safety.productLinkRel(paid), /nofollow/);
 assert.match(safety.productLinkRel({ ...paid, paidWebsiteLink: false }, 'profile-website'), /nofollow/);
 assert.match(safety.productLinkRel({ ...paid, moderationStatus: 'restricted' }, 'profile-website'), /nofollow/);
-assert.equal(linkRel('2026-11-27T06:15:59.083+00:00'), 'noopener noreferrer'); // #150
+assert.match(linkRel('2026-11-27T06:15:59.083+00:00'), /ugc nofollow/); // #150
+assert.match(safety.productLinkRel({ submittedAt: '2026-10-01T00:00:00Z' }, 'profile-website'), /ugc nofollow/);
 assert.match(linkRel('2026-11-27T09:43:40.794Z', 'approved'), /ugc nofollow/); // #151
 assert.match(linkRel('2026-11-27T06:15:59.084Z'), /ugc nofollow/);
 assert.match(linkRel('2026-10-01T00:00:00Z', 'restricted'), /ugc nofollow/);

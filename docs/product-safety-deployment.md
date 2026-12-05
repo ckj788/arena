@@ -12,8 +12,8 @@ Do not deploy this app version before the SQL. New submissions/edits require the
 
 ## What the rules actually do
 
-- New products publish immediately as `unreviewed`; no mandatory manual queue. After the first 150 listings, free listings use nofollow and paid listings get one followed website link on their product profile.
-- The first 150 products retain followed links while unrestricted. They are grandfathered, not automatically declared safe. Staff can restrict them at any time. Material edits (including destination paths) reset an approved record to unreviewed; editing cannot unlock a restricted record.
+- New products publish immediately as `unreviewed`. Free listings use nofollow, including additional free listings from Promote customers. Each paid listing receives one followed website link on its product profile.
+- Staff can restrict any product. Material edits (including destination paths) reset an approved record to unreviewed. Editing cannot unlock a restricted record.
 - Duplicate website hosts ignore scheme, `www`, trailing dot, path and port. Distinct hosted subdomains stay separate. GitHub/GitLab repositories are distinguished by owner/repository. Historical duplicates are not deleted or merged; editing their unchanged destination is permitted. Database checks protect against concurrent submissions and preserve uniqueness even if a legacy representative changes domains.
 - Reports require Google/GitHub sign-in, allow one report per account/product and at most ten distinct product reports per rolling 24 hours. Reports do not automatically hide listings. Staff can dismiss, approve, restrict or restore, with a required reason saved to a private audit log.
 - Restriction removes products from discovery/catalogue/sitemap and makes the product detail return 404. Public match data retains a redacted participant (without external links, screenshots or promotional text); original product rows, ownership, votes and bracket records stay intact. Existing open browsers refresh on their normal data refresh cycle; already downloaded screenshots or third-party search caches cannot be recalled.

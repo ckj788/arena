@@ -160,7 +160,7 @@ const body = { requestId: randomUUID(), plan: 'starter', amount: 1,
   product: { title: 'Offline launch test', tagline: 'An isolated payment integration fixture.', url: 'https://example.com', makerName: 'Maker', makerTwitter: '@maker', logo: '🚀', description: 'A'.repeat(100), category: 'saas', pricingModel: 'free' },
   serviceDetails: { email: 'test@example.com', history: 'none', directories: '', consent: true },
 };
-for (const [plan, cents] of [['starter', 9900], ['growth', 16900], ['pro', 25900]]) {
+for (const [plan, cents] of [['starter', 9900], ['growth', 16900], ['pro', 25900], ['slot', 599]]) {
   const input = payments.parseCheckoutInput({ ...body, plan, requestId: randomUUID() });
   assert.equal(input.amount, cents, 'Client amounts never control the charge');
   await db.from('shipandbattle_launch_orders').upsert({ user_id: user.id, request_id: input.requestId, input_hash: input.hash, plan, amount_total: cents, currency: 'usd', livemode: false });
@@ -472,6 +472,19 @@ Object.assign(preparedSession, paidFast.data.object, {
   payment_intent: { id: 'pi_prepared', status: 'succeeded', latest_charge: { amount_refunded: 0, disputed: false } },
 });
 orders.delete(fast.orderId);
+// A history refresh must never import an old Stripe purchase, even when payment events were cleared.
+const historyRoute = load('app/api/payments/orders/route.ts', {
+  '@/lib/server/auth': routeAuth, '@/lib/server/launchPayments': payments,
+});
+for (let i = 0; i < 2; i++) {
+  const response = await historyRoute.GET(request());
+  assert.equal(response.status, 200);
+  const history = await response.json();
+  assert(!history.orders.some(order => order.id === fast.orderId));
+  assert(!orders.has(fast.orderId));
+}
+// Only the specific pending receipt may restore its missing order.
+seenEvents.delete('stripe-reconcile:' + preparedSession.id);
 await assert.rejects(payments.reconcilePaymentLink(otherUser, fast.orderId, preparedSession.id), statusIs(403));
 await assert.rejects(payments.reconcilePaymentLink(user.id, randomUUID(), preparedSession.id), statusIs(400));
 assert.equal((await payments.reconcilePaymentLink(user.id, fast.orderId, preparedSession.id)).status, 'paid');

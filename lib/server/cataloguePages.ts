@@ -68,3 +68,23 @@ export const getArenaProducts = cache(async () => {
   }
 });
 export const getPublicProducts = cache(async () => (await getArenaProducts()).filter(isVisibleProduct));
+
+// Share the public ID index between visitors. Each random batch reads only
+// its own cards; per-visitor permutations do not fill the shared data cache.
+export const getPublicProductIds = unstable_cache(
+  async () => (await getPublicProducts()).map(product => product.id),
+  ["public-discovery-ids-v1"], { revalidate: CATALOGUE_SECONDS, tags: [CATALOGUE_TAG] },
+);
+
+export async function getPublicCardsById(ids: string[]) {
+  if (!supabase || !ids.length) return [];
+  const { data, error } = await supabase.from(publicArenaTable("products")).select(columns)
+    .in(DB_PREFIX + "id", ids).abortSignal(AbortSignal.timeout(8000));
+  if (error) {
+    if (process.env.NODE_ENV === "development" && ids.every(id => SEED_PRODUCTS.some(product => product.id === id))) {
+      return SEED_PRODUCTS.filter(product => ids.includes(product.id) && isVisibleProduct(product));
+    }
+    throw new Error("Public product cards unavailable.");
+  }
+  return data.map(row => withPublicImageUrls(fromDbProduct(row as unknown as Record<string, unknown>))).filter(isVisibleProduct);
+}

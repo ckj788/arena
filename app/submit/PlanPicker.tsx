@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import FreeListingAction from "./FreeListingAction";
 import { SUBMISSION_PLANS } from "@/lib/submissionPlans";
 import { useDirectoryCheckout } from "./DirectoryCheckout";
 
@@ -46,7 +46,6 @@ const submissionSteps = [
 ];
 
 export default function PlanPicker({ cancelled = false }: { cancelled?: boolean }) {
-  const router = useRouter();
   const payment = useDirectoryCheckout();
   const paidPlans = SUBMISSION_PLANS.filter(plan => plan.id !== "free");
 
@@ -57,7 +56,7 @@ export default function PlanPicker({ cancelled = false }: { cancelled?: boolean 
         <p>Get your product on IndieClash, join the Arena, and get community feedback.</p>
       </div>
       <div className="launch-free-action">
-        <button type="button" className="launch-card-choice" onClick={() => router.push("/submit/details?plan=free")}>Submit for Free <span aria-hidden="true">→</span></button>
+        <FreeListingAction />
       </div>
     </section>
     <section aria-labelledby="launch-services-title">
@@ -73,6 +72,7 @@ export default function PlanPicker({ cancelled = false }: { cancelled?: boolean 
             { id: "hours", text: <>Save <strong>~{hoursSaved}+ hours</strong> of manual work</> },
             { id: "backlinks", text: <><strong>{plan.directories}+</strong> permanent SEO backlinks</> },
             { id: "domain-rating", text: <>{domainRatingBoost} Domain Rating <strong>(DR)</strong> boost</> },
+            { id: "uploads", text: <><strong>Unlimited</strong> product uploads</> },
             { id: "delivery", text: <>Delivered within <strong>10 business days</strong></> },
             { id: "report", text: <>Complete detailed <strong>report</strong></> },
             { id: "guarantee", text: <><strong>Money-back</strong> guarantee</> },

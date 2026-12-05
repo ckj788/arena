@@ -70,12 +70,71 @@ assert.notEqual((await renderGate(null, new Error('Order not found'))).type, Are
 console.log('PASS: all paid tiers ask for payment before product fields, free route skips payment, and only a verified paid/incomplete order unlocks the details form. Rendered components and mocked auth/store; no payment performed.');
 
 const formRoutes = [], selected = [];
+let allowance = { isValidating: true };
+let confirmAllowance;
+const refreshAllowance = () => new Promise(resolve => { confirmAllowance = resolve; });
+const checkoutMock = { useDirectoryCheckout: () => ({ forPlan: plan => ({ start: () => selected.push(plan) }) }) };
+const freeAction = load('app/submit/FreeListingAction.tsx', {
+  'next/navigation': { useRouter: () => ({ push: path => formRoutes.push(path) }) },
+  'react-dom': { createPortal: element => element },
+  swr: { default: key => { assert.equal(key[1], 'fixture-user'); return { ...allowance, mutate: refreshAllowance }; } },
+  '@/lib/arenaApi': {}, '@/app/components/ClashLogo': { default: () => null },
+  '@/app/components/useModalAccessibility': { default: () => {} },
+  '@/app/components/SubmissionAccess': { useSubmissionAccess: () => ({ userId: 'fixture-user', status: 'signed-in' }) },
+  './DirectoryCheckout': checkoutMock,
+}, { ...hooks, useRef: () => ({ current: null }) }, { document: { body: {} } });
 const picker = load('app/submit/PlanPicker.tsx', {
-  '@/lib/submissionPlans': plans, 'next/navigation': { useRouter: () => ({ push: path => formRoutes.push(path) }) },
-  './DirectoryCheckout': { useDirectoryCheckout: () => ({ forPlan: plan => ({ start: () => selected.push(plan) }) }) },
+  '@/lib/submissionPlans': plans, './FreeListingAction': freeAction, './DirectoryCheckout': checkoutMock,
 }).default;
 const [freeCard, services] = picker({}).props.children;
-freeCard.props.children[1].props.children.props.onClick();
+const action = freeCard.props.children[1].props.children.type;
+slots = [];
+function renderAction() {
+  index = 0; effects = [];
+  const children = action().props.children;
+  effects.forEach(effect => effect());
+  return children;
+}
+renderAction()[0].props.onClick();
+const [submitDuringCheck, , immediateDialog] = renderAction();
+assert.match(renderToStaticMarkup(submitDuringCheck), /Submit for Free/);
+assert.ok(!immediateDialog);
+// Even a cached chargeable result cannot open checkout before a fresh answer.
+allowance = { data: { used: true }, isValidating: false };
+assert.ok(!renderAction()[2]);
+confirmAllowance({ used: false });
+await new Promise(setImmediate);
+assert.deepEqual(formRoutes.splice(0), ['/submit/details?plan=free']);
+renderAction()[0].props.onClick();
+assert.ok(!renderAction()[2]);
+confirmAllowance({ used: true });
+await new Promise(setImmediate);
+const dialog = renderAction()[2];
+assert.equal(dialog.type, freeAction.ListingSlotDialog);
+const dialogHtml = renderToStaticMarkup(dialog.type(dialog.props));
+assert.match(dialogHtml, /Add one listing · \$5\.99/);
+assert.doesNotMatch(dialogHtml, /Explore Promote/);
+assert.deepEqual(formRoutes, []);
+assert.deepEqual(selected, []);
+// Returning from Stripe can refocus the tab and revalidate the cached allowance.
+allowance = { data: { used: true }, isValidating: true };
+const returningDialog = renderAction()[2];
+assert.equal(renderToStaticMarkup(returningDialog.type(returningDialog.props)), dialogHtml);
+allowance = { data: { used: true }, isValidating: false };
+const refreshedDialog = renderAction()[2];
+assert.equal(renderToStaticMarkup(refreshedDialog.type(refreshedDialog.props)), dialogHtml);
+assert.deepEqual(selected, [], 'Returning must not automatically reopen checkout');
+const checkoutButton = refreshedDialog.type(refreshedDialog.props).props.children[1].props.children[2].props.children;
+assert.ok(!checkoutButton.props.disabled);
+checkoutButton.props.onClick();
+assert.deepEqual(selected, ['slot']);
+dialog.props.onClose();
+assert.ok(!renderAction()[2]);
+allowance = { data: { used: false }, isValidating: false };
+renderAction()[0].props.onClick();
+renderAction();
+confirmAllowance({ used: false });
+await new Promise(setImmediate);
 assert.equal(formRoutes.at(-1), '/submit/details?plan=free');
 for (const card of services.props.children[1].props.children) {
   const button = card.props.children[5];
@@ -87,6 +146,7 @@ for (const card of services.props.children[1].props.children) {
 let owner = 'owner', status = 'signed-in', cursor, effect;
 const hookSlots = [], signIns = [], requests = [], navigations = [];
 const checkout = load('app/submit/DirectoryCheckout.tsx', {
+  '@/lib/pendingCheckout': { rememberCheckout() {} },
   '@/lib/preparedCheckout': {
     consumePreparedCheckout() {},
     prepareCheckout: async (userId, plan) => {
@@ -178,7 +238,63 @@ await assert.rejects(resultPage({ searchParams: Promise.resolve({ session_id: 'i
 console.log('PASS: reusable-link return resolves the same receipt, legacy order URLs remain valid and invalid returns are rejected.');
 
 let consoleOrder = { id: 'fixture', plan: 'growth', status: 'paid', amount_total: 16900, currency: 'usd', details_submitted_at: null, livemode: false, created_at: '2026-10-30T12:00:00Z', paid_at: '2026-10-30T12:01:00Z' };
+const tabData = new Map();
+const dashboardCache = load('lib/dashboardCache.ts', {}, React, { sessionStorage: {
+  getItem: key => tabData.get(key), setItem: (key, value) => tabData.set(key, value), removeItem: key => tabData.delete(key),
+} });
+dashboardCache.writeDashboardCache('products', 'owner', { productIds: ['fixture'], products: [{ id: 'fixture' }] });
+assert.equal(dashboardCache.readDashboardCache('products', 'owner').products[0].id, 'fixture');
+assert.equal(dashboardCache.readDashboardCache('products', 'other'), undefined);
+const receiptStorage = Object.create(null);
+Object.defineProperties(receiptStorage, {
+  getItem: { value: key => receiptStorage[key] },
+  setItem: { value: (key, value) => { receiptStorage[key] = value; } },
+  removeItem: { value: key => { delete receiptStorage[key]; } },
+});
+const receipts = load('lib/pendingCheckout.ts', {}, React, { localStorage: receiptStorage });
+receipts.rememberCheckout('owner', 'recovered', 'cs_test_current');
+receipts.rememberCheckout('other', 'unrelated', 'cs_test_other');
+const historyRequests = [];
+const slowHistory = load('app/components/LaunchOrders.tsx', {
+  '@/lib/pendingCheckout': receipts,
+  './NavigationLink': { default: () => null }, '@/lib/submissionPlans': plans, '@/lib/dashboardCache': dashboardCache,
+  '@/lib/arenaApi': {
+    ApiRequestError: class extends Error { constructor(status, message) { super(message); this.status = status; } },
+    AuthSessionExpiredError: class extends Error {},
+    authenticatedJson: path => new Promise((resolve, reject) => historyRequests.push({ path, resolve, reject })),
+  },
+}, hooks).default;
+slots = []; index = 0; effects = [];
+slowHistory({ userId: 'owner' });
+effects[0]();
+assert.equal(historyRequests[0].path, '/api/payments/orders');
+historyRequests[0].resolve({ orders: [consoleOrder], userId: 'owner' });
+await new Promise(setImmediate);
+assert.equal(historyRequests[1].path, '/api/payments/orders/recovered/reconcile');
+assert.equal(slots[0][0].id, 'fixture', 'Stored order renders while Stripe recovery is pending');
+historyRequests[1].resolve({ order: { ...consoleOrder, id: 'recovered' } });
+await new Promise(setImmediate);
+slots = []; index = 0; effects = [];
+slowHistory({ userId: 'owner' });
+effects[0]();
+assert.equal(slots[0][1].id, 'recovered', 'Repeat visit renders recovered orders before the network responds');
+assert.equal(historyRequests[2].path, '/api/payments/orders', 'Warm visit needs only one request');
+historyRequests[2].reject(new Error('offline'));
+await new Promise(setImmediate);
+assert.equal(slots[0].length, 2);
+assert.equal(slots[3], true, 'Failed background refresh keeps the cached list with a retry notice');
+assert.equal(dashboardCache.readDashboardCache('orders', 'other'), undefined);
+slots = []; index = 0; effects = [];
+slowHistory({ userId: 'owner' });
+effects[0]();
+historyRequests[3].resolve({ orders: [consoleOrder], userId: 'other', recoveryIncomplete: false });
+await new Promise(setImmediate);
+assert.equal(slots[0].length, 0, 'Account mismatch clears displayed orders');
+assert.equal(dashboardCache.readDashboardCache('orders', 'owner'), undefined);
+dashboardCache.clearDashboardCache();
+assert.equal(tabData.size, 0);
 const ordersView = load('app/components/LaunchOrders.tsx', {
+  '@/lib/dashboardCache': {}, '@/lib/pendingCheckout': receipts,
   './NavigationLink': { default: ({ children, ...props }) => React.createElement('a', props, children) },
   '@/lib/submissionPlans': plans, '@/lib/arenaApi': {},
 }, {

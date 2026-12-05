@@ -1,5 +1,5 @@
 import { authenticatePaymentRequest, jsonError, readJsonRequest } from "@/lib/server/auth";
-import { consumeLaunchRateLimit, createLaunchCheckout, parseCheckoutInput } from "@/lib/server/launchPayments";
+import { consumeLaunchRateLimit, listingRequiresPayment, createLaunchCheckout, parseCheckoutInput } from "@/lib/server/launchPayments";
 import { paymentConfiguration } from "@/lib/server/stripe";
 import { HttpError } from "@/lib/server/auth";
 
@@ -32,6 +32,7 @@ export async function POST(request: Request) {
     if (!paymentConfiguration()) throw new HttpError(503, "Stripe checkout is not configured yet. No order or payment has been created.");
     const { user, client } = await timed("auth", () => authenticatePaymentRequest(request));
     const input = parseCheckoutInput(await readJsonRequest(request, 128_000));
+    if (input.plan.id === "slot" && !await listingRequiresPayment(user.id)) throw new HttpError(409, "Your free listing is still available.");
     await timed("quota", () => input.payBeforeOrder ? checkCheckoutQuota(user.id) : consumeLaunchRateLimit(client, "checkout"));
     const result = await timed("checkout", () => createLaunchCheckout(user, input));
     return respond(Response.json({ ...result, userId: user.id }, { headers: { "Cache-Control": "private, no-store" } }));

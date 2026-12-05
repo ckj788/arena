@@ -162,6 +162,7 @@ export default function MakerConsole({
         </div>
 
         <div className="space-y-4">
+          {ownershipStatus === "ready" && ownershipError && <p role="status" className="text-sm text-zinc-600">{ownershipError} <button type="button" className="submission-back-link" onClick={onRetryOwnership}>Retry</button></p>}
           {ownershipStatus === "loading" ? (
             <div role="status" className="space-y-3 py-6"><span className="text-sm text-zinc-500">Loading your products…</span><div className="h-24 rounded-xl bg-zinc-100 animate-pulse" /></div>
           ) : ownershipStatus === "reauth" ? (
@@ -236,17 +237,12 @@ export default function MakerConsole({
                           Completed 🏆
                         </span>
                       ) : !pushed ? (
-                        <div className="flex items-center gap-3">
-                          <span className="px-3 py-1 border border-zinc-200 bg-zinc-100 text-zinc-600 font-mono text-[10px] uppercase tracking-wider rounded">
-                            Showcase 👁️
-                          </span>
-                          <button
-                            onClick={() => { setQueueError(""); setSelectedProductForPush(p); }}
-                            className="py-1.5 px-4 bg-zinc-900 hover:bg-zinc-800 text-white font-semibold text-[11px] rounded shadow-xs transition duration-150 cursor-pointer"
-                          >
-                            Join Arena
-                          </button>
-                        </div>
+                        <button
+                          onClick={() => { setQueueError(""); setSelectedProductForPush(p); }}
+                          className="py-1.5 px-4 bg-zinc-900 hover:bg-zinc-800 text-white font-semibold text-[11px] rounded shadow-xs transition duration-150 cursor-pointer"
+                        >
+                          Join Arena
+                        </button>
                       ) : (
                         <div className="flex items-center gap-2">
                           <span className="px-3 py-1 border border-emerald-500/30 bg-emerald-50 text-emerald-700 font-mono text-[10px] uppercase tracking-wider rounded flex items-center gap-1 font-bold">

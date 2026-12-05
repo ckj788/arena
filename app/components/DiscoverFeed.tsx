@@ -133,13 +133,9 @@ export default function DiscoverFeed({
                           </a>
                         ) : null}
 
-                        {isQueued ? (
+                        {isQueued && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium tracking-wide uppercase bg-violet-50 text-violet-700 border border-violet-200/70 shrink-0">
                             queued
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium tracking-wide uppercase bg-zinc-100 text-zinc-600 border border-zinc-200/70 shrink-0">
-                            showcase
                           </span>
                         )}
                       </div>

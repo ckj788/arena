@@ -56,6 +56,7 @@ const query = { select() { return this; }, eq() { return this; }, neq() { return
 };
 const admin = load('lib/server/arenaAdmin.ts', { 'server-only': {}, 'node:crypto': { randomUUID }, '@/lib/arenaStore': store, '@/lib/supabaseClient': { DB_PREFIX: 'shipandbattle_' }, '@/lib/timeHelpers': {}, './auth': { getAdminClient: () => ({ from: () => query }), HttpError }, '@/lib/productSafety': load('lib/productSafety.ts') });
 await admin.updateOwnedProduct({ id: 'owner' }, product.id, parsed);
+assert.deepEqual(Object.keys(written).sort(), ['logo', 'screenshot', 'description', 'pricing_model', 'pricing_details', 'target_audience', 'updated_at', ...(parsed.screenshots ? ['screenshots'] : [])].map(key => 'shipandbattle_' + key).sort());
 assert.equal(JSON.stringify(written.shipandbattle_pricing_details), JSON.stringify(quote));
 await admin.updateOwnedProduct({ id: 'owner' }, product.id, input.parseProductInput({ ...base, pricingDetails: null }));
 assert.equal(written.shipandbattle_pricing_details, null);
@@ -85,6 +86,6 @@ authorized = true;
 assert.equal((await post.POST(request({ ...base, pricingDetails: {} }))).status, 400);
 assert.equal(calls, 0);
 assert.equal((await post.POST(request({ ...base, pricingDetails: quote }))).status, 201);
-assert.equal((await patch.PATCH(request({ ...base, pricingDetails: null }), { params: Promise.resolve({ id: product.id }) })).status, 200);
+assert.equal((await patch.PATCH(request({ description: base.description, pricingModel: base.pricingModel, pricingDetails: null }), { params: Promise.resolve({ id: product.id }) })).status, 200);
 assert.equal(calls, 2); assert.equal(invalidations, 2);
 console.log('PASS: optional pricing, 18 currencies, explicit free quotes, invalid input, offer periods, DB mapping, create/update/clear/legacy omission, ownership, migration error, API validation and cache invalidation. All writes in memory.');

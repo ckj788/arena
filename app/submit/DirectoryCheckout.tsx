@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { rememberCheckout } from "@/lib/pendingCheckout";
 import type { SubmissionPlanId } from "@/lib/submissionPlans";
 import { consumePreparedCheckout, prepareCheckout } from "@/lib/preparedCheckout";
 import { useSubmissionAccess } from "@/app/components/SubmissionAccess";
@@ -23,6 +24,7 @@ export function useDirectoryCheckout() {
     prepareCheckout(userId, plan).then(result => {
       if (!active) return;
       setSelection(null);
+      if (result.sessionId) rememberCheckout(userId, result.orderId, result.sessionId);
       window.location.assign(result.url);
       consumePreparedCheckout(userId, plan);
     }).catch(error => {

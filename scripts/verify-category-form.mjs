@@ -26,9 +26,9 @@ vm.runInNewContext(compiled, { exports: adminModule.exports, module: adminModule
 } });
 for (const category of ['ai-tools', undefined]) {
   await adminModule.exports.updateOwnedProduct({ id: 'owner' }, 'test', { category });
-  assert.equal(storedUpdate.shipandbattle_category, category || null);
+  assert.equal('shipandbattle_category' in storedUpdate, false);
 }
-console.log('PASS: real update helper writes category or NULL (in-memory database stub)');
+console.log('PASS: real update helper preserves the existing category (in-memory database stub)');
 
 // Isolated browser with fake identity. All writes are intercepted, never sent.
 const base = 'http://localhost:3107';
@@ -52,7 +52,9 @@ try {
       return r.respond({ status: 503, contentType: 'application/json', body: '{"error":"Test interception: nothing was saved"}' });
     }
     if (u.pathname === '/auth/v1/user') return r.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(user) });
-    if (u.pathname === '/api/arena/products/mine') return r.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ productIds: [product.id], products: [product] }) });
+    if (u.pathname === '/api/arena/products/mine') return r.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ userId: user.id, productIds: [product.id], products: [product] }) });
+    if (u.pathname === '/api/arena/free-listing') return r.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ used: false }) });
+    if (u.pathname === '/api/payments/orders') return r.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ userId: user.id, orders: [] }) });
     if (u.hostname.endsWith('.supabase.co') || u.pathname.startsWith('/_vercel/')) return r.abort();
     return r.continue();
   });
@@ -62,8 +64,8 @@ try {
   await page.goto(`${base}/?submit=1`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#product-category');
   assert.equal(await page.$eval('#product-category', e => e.value), 'video-tools');
-  assert.equal(await page.$eval('#product-category', e => e.options.length), 9);
-  assert.equal(await page.$eval('#product-category', e => e.required), false);
+  assert(await page.$eval('#product-category', e => Array.from(e.options).some(option => option.value === 'ai-agents')));
+  assert.equal(await page.$eval('#product-category', e => e.required), true);
   const submit = async () => {
     const n = writes.length;
     await page.click('[aria-labelledby="product-form-title"] button[type="submit"]');
@@ -71,28 +73,25 @@ try {
     assert.equal(writes.length, n + 1);
     await page.waitForFunction(() => !document.querySelector('[aria-labelledby="product-form-title"] button[type="submit"]').disabled);
   };
-  await page.select('#product-category', 'ai-tools');
+  await page.select('#product-category', 'ai-agents');
+  await page.select('#product-pricing', 'free');
   await submit();
-  assert.equal(writes.at(-1).body.category, 'ai-tools');
-  await page.select('#product-category', '');
-  await submit();
-  assert.equal(writes.at(-1).body.category, undefined);
-  console.log('PASS: OAuth draft, eight categories, optional selection, create payload');
+  assert.equal(writes.at(-1).body.category, 'ai-agents');
+  console.log('PASS: OAuth draft, required category selection and create payload');
   await page.goto(`${base}/?view=console`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.maker-console');
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some(e => e.textContent.includes('Edit Profile')));
   await page.evaluate(() => [...document.querySelectorAll('button')].find(e => e.textContent.includes('Edit Profile')).click());
-  await page.waitForSelector('#product-category');
-  assert.equal(await page.$eval('#product-category', e => e.value), 'design-tools');
-  await page.select('#product-category', 'developer-tools');
+  await page.waitForSelector('#product-description');
+  assert.equal(await page.$('#product-category'), null);
+  await page.select('#product-pricing', 'free');
   await submit();
-  assert.equal(writes.at(-1).body.category, 'developer-tools');
-  assert.notEqual(writes.at(-1).method, 'POST');
-  console.log('PASS: edit prefill and updated category payload');
+  assert.equal(writes.at(-1).method, 'PATCH');
+  assert.equal('category' in writes.at(-1).body, false);
   const output = fs.mkdtempSync(path.join(os.tmpdir(), 'indieclash-category-'));
   for (const width of [1280, 390]) {
     await page.setViewport({ width, height: 1000 });
-    await page.goto(`${base}/?submit=1`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${base}/submit/details?plan=free`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#product-category');
     await page.$eval('#product-category', e => e.scrollIntoView({ block: 'center' }));
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

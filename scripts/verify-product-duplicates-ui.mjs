@@ -96,18 +96,13 @@ try {
   await page.goto(`${base}/?view=console`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some(element => element.textContent.includes('Edit Profile')));
   await page.evaluate(() => [...document.querySelectorAll('button')].find(element => element.textContent.includes('Edit Profile')).click());
-  await page.waitForSelector('#product-url');
-  await replace('#product-url', 'https://WWW.product-0.example.com/pricing');
-  assert.equal(await page.$('#product-url-hint[role="alert"]'), null, 'own unchanged domain stays editable');
-  await replace('#product-url', 'https://www.product-1.example.com/resources/launch/guide');
-  await page.waitForSelector('#product-url-hint[role="alert"]');
-  assert(await page.$eval(`${dialog} button[type="submit"]`, element => element.disabled));
-  await replace('#product-url', 'https://product-0.example.com');
+  await page.waitForSelector('#product-description');
+  assert.equal(await page.$('#product-url'), null);
   await page.$eval(`${dialog} button[type="submit"]`, element => element.click());
   await page.waitForSelector(dialog, { hidden: true });
   assert.equal(writes.at(-1).method, 'PATCH');
   assert.deepEqual(errors, []);
-  console.log('PASS: immediate www/bare/http/case/path/query/port warnings, existing profile link, disabled submit, scripted-event guard, zero duplicate uploads, mobile layout, stale-catalogue 409 draft retention, successful independent submission, unchanged own-domain edits and occupied-domain edit blocking. All mutations intercepted.');
+  console.log('PASS: immediate www/bare/http/case/path/query/port warnings, existing profile link, disabled submit, scripted-event guard, zero duplicate uploads, mobile layout, stale-catalogue 409 draft retention, successful independent submission, immutable profile websites. All mutations intercepted.');
   console.log(`Screenshots: ${output}`);
 } catch (error) {
   console.error('UI snapshot:', (await page.evaluate(() => document.body.innerText)).slice(-4500));

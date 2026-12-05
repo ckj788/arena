@@ -32,7 +32,7 @@ function paidCheckoutReference(session: Stripe.Checkout.Session) {
   if (application !== STRIPE_APPLICATION || !userId || !UUID_PATTERN.test(userId)
     || !requestId || !UUID_PATTERN.test(requestId) || requestId[14] !== "7"
     || orderId !== checkoutOrderId(userId, requestId) || session.client_reference_id !== orderId
-    || !plan || plan.id === "free" || session.amount_total !== plan.price * 100
+    || !plan || plan.id === "free" || session.amount_total !== Math.round(plan.price * 100)
     || inputHash !== expectedHash || session.currency !== "usd" || session.mode !== "payment"
     || session.status !== "complete" || session.payment_status !== "paid" || session.livemode !== orderLiveMode()) {
     throw new HttpError(400, "Payment details do not match the purchased plan.");
@@ -46,7 +46,7 @@ export function parseCheckoutInput(body: unknown) {
   const plan = getSubmissionPlan(value.plan);
   if (!plan || plan.id === "free") throw new HttpError(400, "Choose a paid directory submission plan.");
   if (typeof value.requestId !== "string" || !UUID_PATTERN.test(value.requestId)) throw new HttpError(400, "A valid checkout request ID is required.");
-  const amount = plan.price * 100;
+  const amount = Math.round(plan.price * 100);
   const hash = createHash("sha256").update(JSON.stringify({ flow: "pay-first", plan: plan.id, amount })).digest("hex");
   const requestId = value.requestId.toLowerCase();
   const payBeforeOrder = requestId[14] === "7";
@@ -58,10 +58,17 @@ export function parseCheckoutInput(body: unknown) {
   return { requestId, plan, amount, hash, payBeforeOrder, resume: value.resume === true };
 }
 
-export function parseLaunchDetails(body: unknown) {
+export async function listingRequiresPayment(userId: string) {
+  const { data, error } = await getAdminClient("listing").rpc(DB_PREFIX + "listing_requires_payment", { p_user_id: userId });
+  if (error || typeof data !== "boolean") databaseFailure("check free listing allowance", error);
+  return data;
+}
+
+export function parseLaunchDetails(body: unknown, listingOnly = false) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new HttpError(400, "Invalid product details.");
   const value = body as Record<string, unknown>;
   const service = value.serviceDetails as Record<string, unknown> | undefined;
+  if (listingOnly) return { product: parseProductInput(value.product), serviceDetails: {} };
   if (!service || service.consent !== true) throw new HttpError(400, "Please authorize this product submission and the use of its details for fulfillment.");
   if (typeof service.email !== "string" || service.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(service.email.trim())) throw new HttpError(400, "Enter a valid report email.");
   if (typeof service.history !== "string" || !["none", "provided", "unsure"].includes(service.history)) throw new HttpError(400, "Tell us about your previous directory submissions.");
@@ -98,10 +105,10 @@ export async function createLaunchCheckout(user: Pick<User, "id" | "email">, inp
     const orderId = checkoutOrderId(user.id, input.requestId);
     const created = await openStripeCheckout(stripe, user, input, orderId, base);
     const session = input.resume ? await stripe.checkout.sessions.retrieve(created.id) : created;
-    if (session.status === "complete") return { orderId, url: `${base}/submit/result?order=${orderId}&session_id=${session.id}` };
+    if (session.status === "complete") return { orderId, sessionId: session.id, url: `${base}/submit/result?order=${orderId}&session_id=${session.id}` };
     if (session.status === "expired") throw new HttpError(410, "This Stripe checkout has expired. Check your Dashboard before starting another payment.");
     if (!session.url) throw new HttpError(502, "Stripe did not return a checkout URL. Retry with the same details.");
-    return { orderId, url: session.url };
+    return { orderId, sessionId: session.id, url: session.url };
   }
   const client = getAdminClient();
   const livemode = orderLiveMode();
@@ -143,7 +150,7 @@ function openStripeCheckout(stripe: Stripe, user: Pick<User, "id" | "email">, in
     ...(user.email ? { customer_email: user.email } : {}),
     line_items: [{ quantity: 1, price_data: {
       currency: "usd", unit_amount: input.amount,
-      product_data: { name: `${input.plan.name} — ${input.plan.directories}+ directory submissions`, description: "One-time manual directory submission service. Not a subscription." },
+      product_data: input.plan.id === "slot" ? { name: "Indie Clash product listing", description: "One additional product profile. One-time payment." } : { name: `${input.plan.name} — ${input.plan.directories}+ directory submissions`, description: "One-time manual directory submission service. Not a subscription." },
     } }],
     metadata: { application: STRIPE_APPLICATION, order_id: orderId, user_id: user.id, plan: input.plan.id,
       ...(input.payBeforeOrder ? { request_id: input.requestId, input_hash: input.hash } : {}) },
@@ -183,11 +190,20 @@ export async function reconcilePaymentLink(userId: string, orderId: string, sess
   if (session.status !== "complete" || session.payment_status !== "paid") {
     throw new HttpError(409, "Stripe has not confirmed payment yet.", "payment_pending");
   }
-  const reference = session.payment_link
-    ? validatePaidPaymentLink(session, { livemode: session.livemode })
-    : paidCheckoutReference(session);
+  const reference = confirmedOrderReference(session);
   if (reference.orderId !== orderId) throw new HttpError(400, "Invalid checkout reference.");
   if (reference.userId !== userId) throw new HttpError(403, "Sign in with the Indie Clash account that started this checkout.");
+  await recordConfirmedSession(reference, session);
+  return getLaunchOrder(userId, orderId);
+}
+
+function confirmedOrderReference(session: Stripe.Checkout.Session) {
+  return session.payment_link
+    ? validatePaidPaymentLink(session, { livemode: orderLiveMode() })
+    : paidCheckoutReference(session);
+}
+
+async function recordConfirmedSession(reference: ReturnType<typeof confirmedOrderReference>, session: Stripe.Checkout.Session) {
   const intent = session.payment_intent;
   const charge = intent && typeof intent !== "string" ? intent.latest_charge : null;
   if (!intent || typeof intent === "string" || intent.status !== "succeeded"
@@ -196,7 +212,6 @@ export async function reconcilePaymentLink(userId: string, orderId: string, sess
   }
   // The SQL uses the same order ID as the webhook and honors deletion markers.
   await recordPaidCheckout(session, reference, `stripe-reconcile:${session.id}`, "checkout.session.completed");
-  return getLaunchOrder(userId, orderId);
 }
 
 export async function applyCheckoutEvent(event: Stripe.Event) {
@@ -286,10 +301,11 @@ export async function saveLaunchOrderDraft(userId: string, orderId: string, body
   return { orderId };
 }
 
-export async function saveLaunchDetails(userId: string, orderId: string, input: ReturnType<typeof parseLaunchDetails>) {
+export async function saveLaunchDetails(userId: string, orderId: string, body: unknown) {
   const order = await getLaunchOrder(userId, orderId);
   if (order.status !== "paid") throw new HttpError(403, "Payment must be confirmed before submitting product details.");
   if (order.details_submitted_at) throw new HttpError(409, "These order details have already been received. View your order status.", "details_already_received");
+  const input = parseLaunchDetails(body, order.plan === "slot");
   const profile = buildProductForUser({ id: userId }, input.product);
   const { data, error } = await getAdminClient().rpc(`${DB_PREFIX}submit_launch_product`, {
     p_order_id: orderId, p_user_id: userId, p_livemode: orderLiveMode(),
@@ -299,9 +315,10 @@ export async function saveLaunchDetails(userId: string, orderId: string, input: 
     console.error("[LAUNCH PAYMENTS] Free publication quota applied to a paid order", { orderId, code: error.code });
     throw new HttpError(503, "Your order is paid, but we couldn't publish your product. Retry from this order without paying again.");
   }
+  if (error?.code === "IC002") throw new HttpError(409, "This website is already listed. Your paid slot is still available for a new product.");
   if (error?.code === "42501") throw new HttpError(409, "This website is already listed under another account. Sign in with its owner account or contact support to link your paid service.");
   if (error?.code === "P0002") throw new HttpError(409, "The order has changed. Check its status before submitting again.");
   if (error) databaseFailure("publish paid product and save order details", error);
   if (typeof data !== "string" || !data) throw new HttpError(503, "Could not confirm product publication. Check your Dashboard before retrying.");
-  return { orderId, productId: data };
+  return { orderId, productId: data, listingOnly: order.plan === "slot" };
 }

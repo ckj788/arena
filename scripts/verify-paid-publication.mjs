@@ -149,5 +149,68 @@ try {
   await assert.rejects(freeInsert('another-free', mixedOwner), limited);
   assert.equal((await db.query('SELECT shipandbattle_paid_website_link AS benefit FROM shipandbattle_public_products WHERE shipandbattle_id=$1', [published])).rows[0].benefit, false);
   console.log('PASS: multiple paid products, independent free quota, upgrades, test-mode exclusion, retries and both New York DST boundaries.');
+  const migration = fs.readFileSync('lib/migrations/20261202_account_listing_slots.sql', 'utf8');
+  const count = async () => (await db.query('SELECT count(*)::int AS n FROM shipandbattle_products')).rows[0].n;
+  const before = await count();
+  await db.exec(migration);
+  assert.equal(await count(), before);
+  await assert.rejects(freeInsert('legacy-extra', dstOwner), limited);
+  const newUser = randomUUID();
+  await db.query('INSERT INTO auth.users VALUES ($1)', [newUser]);
+  await verifyPaid(newUser, 'test-promote', false);
+  await freeInsert('first-lifetime-free', newUser);
+  await db.query('INSERT INTO shipandbattle_last_publication VALUES ($1, current_date - 1) ON CONFLICT (user_id) DO UPDATE SET publication_day = EXCLUDED.publication_day', [newUser]);
+  await assert.rejects(freeInsert('second-lifetime-free', newUser), limited);
+  const slot = await order(newUser);
+  await db.query("UPDATE shipandbattle_launch_orders SET plan='slot', amount_total=599, livemode=true WHERE id=$1", [slot]);
+  const useSlot = slug => {
+    const url = 'https://' + slug + '.example';
+    return submit(slot, newUser, { ...input, url }, {}, { ...profile(url), shipandbattle_creator_uid: newUser }, true);
+  };
+  await assert.rejects(useSlot('first-lifetime-free'), error => error.code === 'IC002');
+  const slotId = (await useSlot('slot-profile')).rows[0].id;
+  assert.equal((await useSlot('another-profile')).rows[0].id, slotId);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM shipandbattle_confirmation_emails WHERE order_id=$1',[slot])).rows[0].n, 0);
+  const requiresPayment = async id => (await db.query('SELECT shipandbattle_listing_requires_payment($1) AS used', [id])).rows[0].used;
+  const followed = async id => (await db.query('SELECT shipandbattle_paid_website_link AS benefit FROM shipandbattle_public_products WHERE shipandbattle_id=$1', [id])).rows[0].benefit;
+  assert.equal(await requiresPayment(newUser), true);
+  await db.exec(`CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT '${newUser}'::uuid $$`);
+  const baseSchema = fs.readFileSync('lib/migrations/20260822_production_ready.sql', 'utf8');
+  const rateTable = baseSchema.match(/CREATE TABLE IF NOT EXISTS public\.shipandbattle_rate_limits \([\s\S]*?\n\);/);
+  assert.ok(rateTable);
+  await db.exec(rateTable[0]);
+  for (let i = 0; i < 20; i++) await db.exec("SELECT shipandbattle_consume_rate_limit('product_submit')");
+  await assert.rejects(db.exec("SELECT shipandbattle_consume_rate_limit('product_submit')"), error => error.code === 'P0001');
+  assert.equal(await requiresPayment(mixedOwner), false, 'Historical Promote customer is grandfathered');
+  assert.equal(await followed(slotId), true);
+  await db.query('DELETE FROM shipandbattle_launch_orders WHERE id=$1', [slot]);
+  await db.exec(migration);
+  assert.equal(await followed(slotId), true, 'Archiving an order preserves its paid backlink');
+  const promotion = await order(newUser, 'pending');
+  await db.query('UPDATE shipandbattle_launch_orders SET livemode=true WHERE id=$1', [promotion]);
+  assert.equal(await requiresPayment(newUser), true);
+  await db.query("UPDATE shipandbattle_launch_orders SET status='paid' WHERE id=$1", [promotion]);
+  assert.equal(await requiresPayment(newUser), false, 'Confirmed payment unlocks uploads before intake');
+  for (let i = 0; i < 5; i++) {
+    await db.exec("SELECT shipandbattle_consume_rate_limit('product_submit')");
+    await freeInsert('promote-free-' + i, newUser);
+    assert.equal(await followed('promote-free-' + i), false);
+  }
+  console.log('PASS: historical listings retained, lifetime allowance, Promote exemption, single-use slot, duplicate protection and no fulfillment email for slots.');
+  await db.exec(fs.readFileSync('lib/migrations/20261205_promote_listing_eligibility.sql', 'utf8'));
+  const sandboxOwner = randomUUID();
+  await db.query('INSERT INTO auth.users VALUES ($1)', [sandboxOwner]);
+  await freeInsert('sandbox-first', sandboxOwner);
+  await order(sandboxOwner); // Paid test Promote, product details still pending.
+  await db.exec('GRANT SELECT, INSERT ON shipandbattle_products TO service_role; SET ROLE service_role');
+  assert.equal(await requiresPayment(sandboxOwner), true);
+  await db.query("SELECT set_config('request.headers', $1, false)", ['{"x-indieclash-listing-mode":"test"}']);
+  assert.equal(await requiresPayment(sandboxOwner), false);
+  await freeInsert('sandbox-promote-extra', sandboxOwner);
+  await db.exec("RESET request.headers");
+  assert.equal(await requiresPayment(sandboxOwner), true);
+  await assert.rejects(freeInsert('no-live-benefit', sandboxOwner), limited);
+  await db.exec("RESET ROLE");
+  assert.equal(await followed('sandbox-promote-extra'), false);
   console.log('PASS: shared real product mapping, atomic publication/order/email, private paid-only RPC, repeat submission, owned-domain reuse, foreign ownership denial, slug collisions and rollback.');
 } finally { await db.close(); }
