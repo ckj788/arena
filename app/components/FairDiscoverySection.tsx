@@ -164,9 +164,6 @@ function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscovery
       <div className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
           <div className="exhibition-section-heading"><span className="exhibition-index" aria-hidden="true">02 /</span><h2 className="exhibition-section-title">Worth a closer look</h2></div>
-          <p className="mt-3 text-sm leading-6 text-zinc-600">
-            Explore products in order of launch, newest first.
-          </p>
         </div>
         <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
           <Link href="/underrated" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-zinc-600 hover:text-zinc-950">Explore all {products.length} products →</Link>

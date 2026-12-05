@@ -65,7 +65,6 @@ export default async function UnderratedPage() {
         <section className="mb-12 max-w-4xl">
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-violet-700 font-medium">Fair discovery</p>
           <h1 className="mt-3 text-4xl font-bold tracking-tight text-zinc-950 sm:text-6xl">Underrated indie products</h1>
-          <p className="mt-5 max-w-3xl text-base leading-7 text-zinc-600 sm:text-lg">Discover products in a different order on every visit. Nobody can buy this position, and popularity never locks a new maker out.</p>
         </section>
 
         {initial.total ? (

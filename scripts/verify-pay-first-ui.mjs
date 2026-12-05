@@ -71,71 +71,74 @@ console.log('PASS: all paid tiers ask for payment before product fields, free ro
 
 const formRoutes = [], selected = [];
 let allowance = { isValidating: true };
+let listingUser = 'fixture-user';
 let confirmAllowance;
 const refreshAllowance = () => new Promise(resolve => { confirmAllowance = resolve; });
 const checkoutMock = { useDirectoryCheckout: () => ({ forPlan: plan => ({ start: () => selected.push(plan) }) }) };
+const access = { useSubmissionAccess: () => ({ userId: listingUser, status: listingUser ? 'signed-in' : 'signed-out' }) };
 const freeAction = load('app/submit/FreeListingAction.tsx', {
   'next/navigation': { useRouter: () => ({ push: path => formRoutes.push(path) }) },
-  'react-dom': { createPortal: element => element },
-  swr: { default: key => { assert.equal(key[1], 'fixture-user'); return { ...allowance, mutate: refreshAllowance }; } },
-  '@/lib/arenaApi': {}, '@/app/components/ClashLogo': { default: () => null },
-  '@/app/components/useModalAccessibility': { default: () => {} },
-  '@/app/components/SubmissionAccess': { useSubmissionAccess: () => ({ userId: 'fixture-user', status: 'signed-in' }) },
-  './DirectoryCheckout': checkoutMock,
-}, { ...hooks, useRef: () => ({ current: null }) }, { document: { body: {} } });
+  swr: { default: key => {
+    assert.equal(key?.[1] ?? null, listingUser);
+    return { ...allowance, mutate: refreshAllowance };
+  } },
+  '@/lib/arenaApi': {}, '@/app/components/SubmissionAccess': access,
+}, hooks);
 const picker = load('app/submit/PlanPicker.tsx', {
   '@/lib/submissionPlans': plans, './FreeListingAction': freeAction, './DirectoryCheckout': checkoutMock,
 }).default;
 const [freeCard, services] = picker({}).props.children;
-const action = freeCard.props.children[1].props.children.type;
+const action = freeCard.props.children;
 slots = [];
 function renderAction() {
   index = 0; effects = [];
-  const children = action().props.children;
+  const element = action.type(action.props);
   effects.forEach(effect => effect());
-  return children;
+  return element;
 }
-renderAction()[0].props.onClick();
-const [submitDuringCheck, , immediateDialog] = renderAction();
-assert.match(renderToStaticMarkup(submitDuringCheck), /Submit for Free/);
-assert.ok(!immediateDialog);
-// Even a cached chargeable result cannot open checkout before a fresh answer.
-allowance = { data: { used: true }, isValidating: false };
-assert.ok(!renderAction()[2]);
-confirmAllowance({ used: false });
-await new Promise(setImmediate);
-assert.deepEqual(formRoutes.splice(0), ['/submit/details?plan=free']);
-renderAction()[0].props.onClick();
-assert.ok(!renderAction()[2]);
-confirmAllowance({ used: true });
-await new Promise(setImmediate);
-const dialog = renderAction()[2];
-assert.equal(dialog.type, freeAction.ListingSlotDialog);
-const dialogHtml = renderToStaticMarkup(dialog.type(dialog.props));
-assert.match(dialogHtml, /Add one listing · \$5\.99/);
-assert.doesNotMatch(dialogHtml, /Explore Promote/);
-assert.deepEqual(formRoutes, []);
-assert.deepEqual(selected, []);
-// Returning from Stripe can refocus the tab and revalidate the cached allowance.
-allowance = { data: { used: true }, isValidating: true };
-const returningDialog = renderAction()[2];
-assert.equal(renderToStaticMarkup(returningDialog.type(returningDialog.props)), dialogHtml);
-allowance = { data: { used: true }, isValidating: false };
-const refreshedDialog = renderAction()[2];
-assert.equal(renderToStaticMarkup(refreshedDialog.type(refreshedDialog.props)), dialogHtml);
-assert.deepEqual(selected, [], 'Returning must not automatically reopen checkout');
-const checkoutButton = refreshedDialog.type(refreshedDialog.props).props.children[1].props.children[2].props.children;
-assert.ok(!checkoutButton.props.disabled);
-checkoutButton.props.onClick();
-assert.deepEqual(selected, ['slot']);
-dialog.props.onClose();
-assert.ok(!renderAction()[2]);
+const listingButton = element => React.Children.toArray(element.props.children[1].props.children)[0];
+const waiting = renderAction();
+assert.match(renderToStaticMarkup(waiting), /Checking listing/);
+assert.doesNotMatch(renderToStaticMarkup(waiting), /Submit for Free|Add one listing/);
+assert.ok(listingButton(waiting).props.disabled);
+
 allowance = { data: { used: false }, isValidating: false };
-renderAction()[0].props.onClick();
+const available = renderAction();
+assert.match(renderToStaticMarkup(available), /Free Product Listing.*Submit for Free/);
+listingButton(available).props.onClick();
 renderAction();
 confirmAllowance({ used: false });
 await new Promise(setImmediate);
-assert.equal(formRoutes.at(-1), '/submit/details?plan=free');
+assert.deepEqual(formRoutes.splice(0), ['/submit/details?plan=free']);
+
+// A fresh allowance response swaps the card, without opening or starting a checkout.
+listingButton(renderAction()).props.onClick();
+renderAction();
+allowance = { data: { used: true }, isValidating: false };
+confirmAllowance(allowance.data);
+await new Promise(setImmediate);
+const used = renderAction();
+const usedHtml = renderToStaticMarkup(used);
+assert.match(usedHtml, /Extra listing.*List another product for \$5\.99 with a permanent SEO boost\..*Add one listing · \$5\.99/);
+assert.doesNotMatch(usedHtml, /Free Product Listing|Submit for Free|role="dialog"/);
+assert.deepEqual(formRoutes, []);
+assert.deepEqual(selected, []);
+allowance = { data: { used: true }, isValidating: true };
+assert.equal(renderToStaticMarkup(renderAction()), usedHtml, 'The price stays visible during background refresh');
+listingButton(used).props.onClick();
+assert.deepEqual(selected, ['slot']);
+
+const Screen = () => null;
+const freeGate = load('app/submit/details/FreeListingGate.tsx', {
+  '@/app/components/SubmissionAccess': access, '../FreeListingAction': freeAction,
+  '../SubmissionPlansScreen': { default: Screen }, '../SubmissionLoading': { default: FormSkeleton },
+}).default;
+assert.equal(freeGate({ children: 'form' }).type, Screen);
+allowance = { data: { used: false }, isValidating: false };
+assert.equal(freeGate({ children: 'form' }), 'form');
+listingUser = null;
+allowance = {};
+assert.match(renderToStaticMarkup(renderAction()), /Submit for Free/);
 for (const card of services.props.children[1].props.children) {
   const button = card.props.children[5];
   assert.equal(button.type, 'button');

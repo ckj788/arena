@@ -40,7 +40,7 @@ const pickerHtml = renderToStaticMarkup(React.createElement(picker));
 assert.equal((pickerHtml.match(/type="radio"/g) || []).length, 0);
 assert.equal((pickerHtml.match(/class="launch-plan-card/g) || []).length, 3);
 assert(pickerHtml.includes('launch-free-plan'));
-assert(pickerHtml.includes('Free Product Listing'));
+assert(pickerHtml.includes('aria-labelledby="free-listing-title"'));
 for (const price of [99, 169, 259]) assert(pickerHtml.includes(`$${price}`));
 assert(!pickerHtml.includes('action="/submit/checkout"'), 'Plan selection must not navigate to an extra confirmation page');
 assert(pickerHtml.includes('disabled=""'));

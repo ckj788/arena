@@ -51,13 +51,7 @@ export default function PlanPicker({ cancelled = false }: { cancelled?: boolean 
 
   return <div className="launch-plan-picker">
     <section className="launch-free-plan" aria-labelledby="free-listing-title" data-home-reveal="free-listing" data-route-enter="up">
-      <div className="launch-free-copy">
-        <h2 id="free-listing-title">Free Product Listing</h2>
-        <p>Get your product on IndieClash, join the Arena, and get community feedback.</p>
-      </div>
-      <div className="launch-free-action">
-        <FreeListingAction />
-      </div>
+      <FreeListingAction slot={payment.forPlan("slot")} />
     </section>
     <section aria-labelledby="launch-services-title">
       <div className="launch-service-intro" data-home-reveal="services-heading" data-route-enter="up">
