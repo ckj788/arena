@@ -28,6 +28,11 @@ const jsx = await import('react/jsx-runtime');
 const pageMocks = {
   './library.module.css': { default: {} },
   './GuidePrint': { default: () => null },
+  './LibraryMotion': load('app/resources/LibraryMotion.tsx', {
+    './library.module.css': { default: {} },
+    'react/jsx-runtime': jsx, react: React,
+    '@/app/components/useHomeMotion': { default: () => {} },
+  }),
   'react/jsx-runtime': jsx,
   '@/app/components/NavigationLink': { default: link },
   '@/app/components/PublicSiteHeader': { default: () => null },
