@@ -89,7 +89,7 @@ const catalogue = load('lib/server/cataloguePages.ts', catalogueModules);
 // Cross the normal database row cap. Revalidate the SSR pages, mutate one
 // record, then delete a cursor row. Unchanged pages must have no response body.
 const inventory = Array.from({ length: 1103 }, (_, i) => row({ id: String(i).padStart(4, '0'), title: 'Card ' + i }));
-let bodies = 0;
+let bodies = 0, requests = 0;
 const pagedDb = {
   from() {
     let after = '', limit;
@@ -106,6 +106,7 @@ const paged = load('lib/server/cataloguePages.ts', { ...catalogueModules,
 });
 const route = load('app/api/arena/catalogue/route.ts', { '@/lib/server/cataloguePages': paged });
 const reader = load('lib/cataloguePages.ts', {}, { fetch: async (url, init) => {
+  requests++;
   const response = await route.GET(new Request(new URL(url, 'https://fixture.invalid'), init));
   if (response.status === 200) bodies++;
   else { assert.equal(response.status, 304); assert.equal(await response.text(), ''); }
@@ -125,6 +126,7 @@ const signal = new AbortController().signal;
 assert.equal(reader.catalogueProducts(initial).length, inventory.length);
 assert.equal(await reader.refreshCatalogue(initial, signal), initial);
 assert.equal(bodies, 0);
+assert.equal(requests, 3, '12 unchanged pages should need three round trips');
 inventory[257].shipandbattle_title = 'Updated card';
 const changed = await reader.refreshCatalogue(initial, signal);
 assert.equal(bodies, 1);
@@ -133,6 +135,26 @@ inventory.splice(inventory.findIndex(item => item.shipandbattle_id === initial[0
 const resized = reader.catalogueProducts(await reader.refreshCatalogue(changed, signal));
 assert.deepEqual(Array.from(resized, product => product.id), inventory.map(row => row.shipandbattle_id));
 console.log('PASS: 1,103 public cards across pages, zero unchanged bodies, single-batch update and cursor deletion.');
+inventory.length = 317;
+const current = await paged.getCataloguePages();
+requests = 0;
+assert.equal(await reader.refreshCatalogue(current, signal), current);
+assert.equal(requests, 1);
+const oldReader = load('lib/cataloguePages.ts', {}, { fetch: async (url, init) => {
+  delete init.headers['X-Catalogue-Following'];
+  return route.GET(new Request(new URL(url, 'https://fixture.invalid'), init));
+} });
+inventory[316].shipandbattle_title = 'Updated last card';
+const refreshed = await reader.refreshCatalogue(current, signal);
+assert.equal(refreshed[3].products.at(-1).title, 'Updated last card');
+assert.equal(JSON.stringify(reader.catalogueProducts(refreshed)),
+  JSON.stringify(oldReader.catalogueProducts(await oldReader.refreshCatalogue(current, signal))));
+assert.equal(refreshed[0], current[0]);
+assert.equal(refreshed[2], current[2]);
+inventory.unshift(row({ id: '-first', title: 'Earlier cursor' }));
+assert.deepEqual(Array.from(reader.catalogueProducts(await reader.refreshCatalogue(refreshed, signal)), p => p.id),
+  inventory.map(item => item.shipandbattle_id));
+console.log('PASS: 317 unchanged products in a single request, last-page edit, legacy server and cursor insertion.');
 const data = load('lib/server/publicSeoData.ts', { ...catalogueModules, './cataloguePages': catalogue });
 let bracketReads = 0, championReads = 0;
 const arena = load('lib/server/arenaPageData.ts', {

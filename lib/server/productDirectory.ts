@@ -7,10 +7,15 @@ import { getPublicProducts } from "./cataloguePages";
 
 const batchSize = 24;
 const timestamp = (product: Product) => Date.parse(product.submittedAt) || 0;
+const sortedSnapshots = new WeakMap<Product[], Product[]>();
 
 export async function getDirectoryProducts() {
   const products = await getPublicProducts();
-  return products.slice().sort((a, b) => timestamp(b) - timestamp(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const existing = sortedSnapshots.get(products);
+  if (existing) return existing;
+  const sorted = products.slice().sort((a, b) => timestamp(b) - timestamp(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  sortedSnapshots.set(products, sorted);
+  return sorted;
 }
 
 export function directoryGroups(products: Product[]) {
@@ -32,8 +37,15 @@ export function directoryBatch(products: Product[], query = "", category = "", a
   const separator = after.indexOf(":");
   const time = Number(after.slice(0, separator));
   const id = after.slice(separator + 1);
-  const start = after ? matches.findIndex(p => timestamp(p) < time || (timestamp(p) === time && p.id > id)) : 0;
-  const page = start < 0 ? [] : matches.slice(start, start + batchSize);
+  let start = 0;
+  let end = after ? matches.length : 0;
+  while (start < end) {
+    const mid = Math.floor((start + end) / 2);
+    const submitted = timestamp(matches[mid]);
+    if (submitted < time || (submitted === time && matches[mid].id > id)) end = mid;
+    else start = mid + 1;
+  }
+  const page = matches.slice(start, start + batchSize);
   const last = page.at(-1);
   return {
     total: matches.length,

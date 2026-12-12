@@ -3,13 +3,19 @@ import { createHash } from "node:crypto";
 import type { Product } from "@/lib/mockData";
 import { trustedProductImageUrl } from "@/lib/site";
 
-export function legacyRasterImage(value: string | undefined) {
+function legacyVersion(value: string | undefined) {
   if (!value?.startsWith("data:image/") || !trustedProductImageUrl(value)) return null;
+  return createHash("sha256").update(value).digest("hex").slice(0, 16);
+}
+
+export function legacyRasterImage(value: string | undefined) {
+  const version = legacyVersion(value);
+  if (!version || !value) return null;
   const separator = value.indexOf(",");
   return {
     contentType: value.slice(5, value.indexOf(";")),
     bytes: Buffer.from(value.slice(separator + 1), "base64"),
-    version: createHash("sha256").update(value).digest("hex").slice(0, 16),
+    version,
   };
 }
 
@@ -18,9 +24,10 @@ export function legacyRasterImage(value: string | undefined) {
 // HTML, RSC, related-product lists and every nested bracket copy.
 export function withPublicImageUrls(product: Product): Product {
   const imageUrl = (value: string | undefined, asset: string) => {
-    const image = legacyRasterImage(value);
-    return image
-      ? `/product-images/${encodeURIComponent(product.id)}?asset=${asset}&v=${image.version}`
+    // Building a public URL needs the hash, never the decoded image bytes.
+    const version = legacyVersion(value);
+    return version
+      ? `/product-images/${encodeURIComponent(product.id)}?asset=${asset}&v=${version}`
       : value;
   };
   return {

@@ -9,8 +9,7 @@ Data cache intervals and tags live in `lib/server/cachePolicy.ts`.
 | Discover, product directory, product details | 1 hour | Catalogue changes; activity tags on the two voted products |
 | Arena snapshot | 5 minutes | Votes and queue/round changes |
 | Champions | 1 hour | Catalogue and queue/round changes |
-| Startup launch directories and its recent products | 1 hour | Catalogue changes |
-| Resource hub and editorial guides | Deployment | Source changes |
+| Resource hub, launch directories and editorial guides | Deployment | Source changes |
 | Sitemap | Every request | Reads the current public catalogue without ISR |
 | Legacy raster images | Browser 1 hour, CDN 1 day | Content hash in the URL changes with the image |
 
@@ -23,7 +22,7 @@ public HTML interval does not set the live vote counter's update frequency.
 
 - Submit/edit: expire `arena-catalogue` immediately and revalidate the concrete
   product URL, including a previously cached 404. Catalogue tags also update
-  dependent product metadata, related products and the resource recent list.
+  dependent product metadata and related products.
 - Vote: resolve the two product IDs from the public match; expire only the live
   bracket, those two product activity tags and the two matchup slug orders.
   Catalogue, Champions and resource pages retain their caches.
@@ -48,13 +47,22 @@ The image handler reads only the public view, rejects restricted products and
 stale versions, and never caches database errors as successful responses.
 New images continue to use Supabase Storage directly.
 
+Browser refreshes can validate up to four consecutive pages per request. Each
+page hash covers the next cursor. The first changed page resumes the usual
+single-page transfer. Public directory ordering can be reused on a worker only
+after the full list of current page hashes matches.
+
+Social images check the current public data before reusing a render. A worker
+keeps at most 32 renders for one hour, keyed by the inputs to the image.
+
 ## Verification and rollout
 
 `node scripts/verify-cache-policy.mjs` exercises tag isolation, fresh vote
 totals, cached-404 recovery, visibility and image response boundaries in memory.
 Pricing, safety and resource regression checks remain available alongside it.
 
-Start each integration run with a fresh `.next-fixture/cache/fetch-cache`.
+Start each integration run with a fresh isolated `.next-fixture` build,
+including its generated route files and `cache/fetch-cache`.
 Next's data cache persists across builds, including the previous run's simulated
 submissions and moderation decisions. Stop the test server before clearing this
 generated test cache; never clear the normal `.next` or production cache here.

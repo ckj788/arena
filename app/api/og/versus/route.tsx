@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { createHash } from "node:crypto";
 import { getProductSeoData, getVersusSeoData } from "@/lib/server/publicSeoData";
 import { absoluteUrl, trustedProductImageUrl } from "@/lib/site";
 
@@ -9,6 +10,32 @@ interface OgProduct {
   logo: string;
   votesCount: number;
   tagline: string;
+}
+
+// Reuse PNGs on a warm worker only after the usual public lookup. The key
+// includes every displayed value, including versioned logo URLs and votes.
+const rendered = new Map<string, { expires: number; png: Promise<ArrayBuffer> }>();
+
+async function renderOnce(key: string, render: () => ImageResponse) {
+  const now = Date.now();
+  let entry = rendered.get(key);
+  if (!entry || entry.expires <= now) {
+    rendered.delete(key);
+    if (rendered.size >= 32) rendered.delete(rendered.keys().next().value!);
+    entry = { expires: now + 3600_000, png: render().arrayBuffer() };
+    rendered.set(key, entry);
+  }
+  try {
+    const bytes = await entry.png;
+    if (bytes.byteLength > 256 * 1024 && rendered.get(key) === entry) rendered.delete(key);
+    return new Response(bytes, { headers: {
+      "Content-Type": "image/png",
+      "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
+    } });
+  } catch (error) {
+    if (rendered.get(key) === entry) rendered.delete(key);
+    throw error;
+  }
 }
 
 export async function GET(request: Request) {
@@ -60,7 +87,10 @@ export async function GET(request: Request) {
     };
 
     // Generate dynamic 1200x630 layout
-    return new ImageResponse(
+    const renderKey = createHash("sha256").update(JSON.stringify([
+      sourceA.id, sourceB?.id, productA, productB, totalDuels, winRate,
+    ])).digest("hex");
+    return await renderOnce(renderKey, () => new ImageResponse(
       isComparison ? (
         <div
           style={{
@@ -346,14 +376,8 @@ export async function GET(request: Request) {
           </div>
         </div>
       ),
-      {
-        width: 1200,
-        height: 630,
-        headers: {
-          "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400",
-        },
-      }
-    );
+      { width: 1200, height: 630 }
+    ));
   } catch (err: unknown) {
     console.error("OpenGraph image API rendering error:", err);
     return new Response("Failed to generate image", { status: 500 });

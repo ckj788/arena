@@ -6,9 +6,10 @@ const base = process.env.UI_TEST_URL || 'http://127.0.0.1:3164';
 assert(['localhost', '127.0.0.1'].includes(new URL(base).hostname));
 assert.equal(process.env.INDIECLASH_CACHE_MUTATION_FIXTURE, '1', 'Run only against the explicitly opted-in mutation fixture server');
 const manifest = JSON.parse(fs.readFileSync('.next-fixture/prerender-manifest.json', 'utf8'));
-for (const path of ['/', '/products', '/champions', '/resources/startup-launch-directories', '/products/safety-fixture-0']) {
+for (const path of ['/', '/products', '/champions', '/products/safety-fixture-0']) {
   assert.equal(manifest.routes[path].initialRevalidateSeconds, 3600, `Unexpected ISR interval for ${path}`);
 }
+assert.equal(manifest.routes['/resources/startup-launch-directories'].initialRevalidateSeconds, false);
 assert(!manifest.routes['/underrated'], 'The old discovery URL should redirect to the directory');
 const legacyDirectory = await fetch(base + '/underrated', { redirect: 'manual' });
 assert.equal(legacyDirectory.status, 308);
@@ -40,7 +41,7 @@ assert(loser.includes('Cache integration constructive feedback'));
 assert(winner.includes('1 arena vote'));
 assert((await read('/versus/safety-fixture-0-vs-safety-fixture-1')).includes('Cache integration positive feedback'));
 await read('/products/cache-new', 404);
-await mutate('/api/arena/products', { title: 'Cache New Product', tagline: 'A product for isolated production cache testing.', url: 'https://cache-new.example.com', description: 'This product exists only in a local test fixture and verifies immediate catalogue invalidation.', makerName: 'Cache fixture maker', makerTwitter: 'cachefixture', logo: '🚀', pricingModel: 'free' });
+await mutate('/api/arena/products', { title: 'Cache New Product', tagline: 'A product for isolated production cache testing.', url: 'https://cache-new.example.com', description: 'This product exists only in a local test fixture and verifies immediate catalogue invalidation.', makerName: 'Cache fixture maker', makerTwitter: 'cachefixture', logo: '🚀', pricingModel: 'free', category: 'ai-agents' });
 assert((await read('/products/cache-new')).includes('Cache New Product'));
 assert((await read('/')).includes('Cache New Product'));
 assert.equal(hash(await read('/resources/startup-launch-directories')), hash(before['/resources/startup-launch-directories']), 'New listings must not change the editorial directory guide');
@@ -59,5 +60,8 @@ await mutate('/api/arena/moderation', { productId: 'safety-fixture-0', action: '
 await read('/products/safety-fixture-0', 404);
 await read('/versus/safety-fixture-0-vs-safety-fixture-1', 404);
 assert(!(await read('/sitemap.xml')).includes('/products/safety-fixture-0'));
-assert(!(await read('/')).includes('Safety Fixture 0'));
+const afterModeration = await read('/');
+assert(!afterModeration.includes('Safety Fixture 0'));
+assert(!afterModeration.includes('/products/safety-fixture-0'));
+assert(!(await read('/api/products')).includes('safety-fixture-0'));
 console.log('PASS: production ISR intervals, vote invalidation, critiques, vote totals, new product on homepage and sitemap, independent resources, legacy images and moderation. Mutations affect only local fixture memory.');

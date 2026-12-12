@@ -61,6 +61,18 @@ globalThis.fetch = async function(input, options) {
   else if (table?.endsWith('brackets')) data = [bracket];
   else if (table?.endsWith('votes')) data = [...votes];
   else throw new Error(`Unexpected fixture read: ${table}`);
+  // The public view masks restricted rows, including in the RSC payload.
+  // Match the projection in 20260923_remove_timeframe.sql, not the base table.
+  if (table === 'shipandbattle_public_products') {
+    data = data.map(row => {
+      if (row[field('moderation_status')] !== 'restricted') return row;
+      const masked = { ...row, [field('title')]: 'Unavailable product', [field('logo')]: '🚀',
+        [field('screenshots')]: [], [field('pricing_details')]: null };
+      for (const key of ['tagline', 'url', 'maker_name', 'maker_twitter', 'maker_avatar', 'description',
+        'target_audience', 'maker_story', 'feedback_request', 'screenshot']) masked[field(key)] = '';
+      return masked;
+    });
+  }
   for (const [key, filter] of url.searchParams) {
     if (filter.startsWith('eq.')) data = data.filter(row => String(row[key]) === filter.slice(3));
     if (filter.startsWith('in.')) data = data.filter(row => filter.includes(String(row[key])));

@@ -4,7 +4,7 @@ import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { fromDbProduct } from "@/lib/arenaStore";
 import { CATALOGUE_REFRESH_SECONDS, catalogueProducts, type CataloguePage } from "@/lib/cataloguePages";
-import { SEED_PRODUCTS } from "@/lib/mockData";
+import { SEED_PRODUCTS, type Product } from "@/lib/mockData";
 import { DB_PREFIX, publicArenaTable, supabase } from "@/lib/supabaseClient";
 import { isVisibleProduct } from "@/lib/productSafety";
 import { CATALOGUE_SECONDS, CATALOGUE_TAG } from "./cachePolicy";
@@ -60,14 +60,29 @@ export async function initialCataloguePages() {
   }
 }
 
-export const getArenaProducts = cache(async () => {
-  try { return catalogueProducts(await getCataloguePages()); }
+// Reuse only the last public snapshot on this worker. Always read the tagged
+// pages first so publication, moderation and expiry still take effect normally.
+function productLists(products: Product[]) {
+  return { all: products, visible: products.filter(isVisibleProduct) };
+}
+
+let latest: { version: string; lists: ReturnType<typeof productLists> } | undefined;
+const getProductLists = cache(async () => {
+  try {
+    const pages = await getCataloguePages();
+    const version = pages.every(page => page.etag) ? pages.map(page => page.etag).join(",") : "";
+    if (version && latest?.version === version) return latest.lists;
+    const lists = productLists(catalogueProducts(pages));
+    if (version) latest = { version, lists };
+    return lists;
+  }
   catch (error) {
-    if (process.env.NODE_ENV !== "production" || process.env.NEXT_PHASE === "phase-production-build") return SEED_PRODUCTS;
+    if (process.env.NODE_ENV !== "production" || process.env.NEXT_PHASE === "phase-production-build") return productLists(SEED_PRODUCTS);
     throw error;
   }
 });
-export const getPublicProducts = cache(async () => (await getArenaProducts()).filter(isVisibleProduct));
+export const getArenaProducts = cache(async () => (await getProductLists()).all);
+export const getPublicProducts = cache(async () => (await getProductLists()).visible);
 
 // Share the public ID index between visitors. Each random batch reads only
 // its own cards; per-visitor permutations do not fill the shared data cache.

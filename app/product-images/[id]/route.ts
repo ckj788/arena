@@ -14,8 +14,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     || !/^(logo|screenshot|gallery-[0-4])$/.test(asset) || !/^[a-f0-9]{16}$/.test(version)) {
     return new Response(null, { status: 404 });
   }
+  const field = asset.startsWith("gallery-") ? "screenshots" : asset;
   const { data, error } = await supabase.from(publicArenaTable("products"))
-    .select(["id", "logo", "screenshot", "screenshots", "moderation_status"].map(field => `${DB_PREFIX}${field}`).join(","))
+    .select(`${DB_PREFIX}${field},${DB_PREFIX}moderation_status`)
     .eq(`${DB_PREFIX}id`, id).abortSignal(AbortSignal.timeout(8_000)).maybeSingle();
   if (error) return new Response(null, { status: 503, headers: { "Cache-Control": "no-store" } });
   const row = data as unknown as Record<string, unknown> | null;
