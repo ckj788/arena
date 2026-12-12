@@ -10,8 +10,10 @@ import { RESOURCE_GUIDES } from "@/lib/resourceGuides";
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const resourcesUpdated = RESOURCE_GUIDES.reduce((latest, guide) =>
+    guide.updatedAt > latest ? guide.updatedAt : latest, RESOURCE_CONTENT_UPDATED_AT);
   const entries: MetadataRoute.Sitemap = [
-    { url: absoluteUrl("/resources"), lastModified: new Date(RESOURCE_CONTENT_UPDATED_AT), changeFrequency: "monthly", priority: 0.7 },
+    { url: absoluteUrl("/resources"), lastModified: new Date(resourcesUpdated), changeFrequency: "monthly", priority: 0.7 },
     { url: absoluteUrl(RESOURCE_PATH), lastModified: new Date(RESOURCE_CONTENT_UPDATED_AT), changeFrequency: "monthly", priority: 0.8 },
     ...RESOURCE_GUIDES.map(guide => ({ url: absoluteUrl(`/resources/${guide.slug}`), lastModified: new Date(guide.updatedAt), changeFrequency: "monthly" as const, priority: 0.7 })),
     {
@@ -52,11 +54,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: absoluteUrl("/categories"),
       changeFrequency: "weekly" as const,
       priority: 0.7,
-    }] : []),
-    ...(products.length >= 6 ? [{
-      url: absoluteUrl("/underrated"),
-      changeFrequency: "daily" as const,
-      priority: 0.8,
     }] : []),
   ];
   const productEntries = products.map((product) => {

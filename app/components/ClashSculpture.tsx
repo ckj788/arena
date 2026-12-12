@@ -22,7 +22,7 @@ export default function ClashSculpture({ variant = "discover" }: { variant?: "di
           <feGaussianBlur stdDeviation="13" />
         </filter>
       </defs>
-      <ellipse cx="273" cy="420" rx="142" ry="18" fill="#4e5266" opacity=".11" filter={`url(#${id}-shadow)`} />
+      {variant !== "discover" && <ellipse cx="273" cy="420" rx="142" ry="18" fill="#4e5266" opacity=".11" filter={`url(#${id}-shadow)`} />}
       <g className="sculpture-fold sculpture-fold--cyan">
         <path d="M248 87L108 240L238 345L254 328L127 238L265 99Z" fill={`url(#${id}-edge)`} />
         <path d="M248 87L108 240L238 345L244 225Z" fill={`url(#${id}-cyan)`} />

@@ -1,49 +1,29 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import ProductMark from "./ProductMark";
 import Link from "@/app/components/NavigationLink";
 import { gsap } from "gsap";
 import type { Product } from "@/lib/mockData";
 import { recordQualifiedExposure } from "@/lib/arenaApi";
 import { hasActiveDiscoveryBoost } from "@/lib/discoveryRanking";
-import { readSession, writeSession, removeSession } from "@/lib/browserStorage";
 import { observeQualifiedExposures } from "@/lib/qualifiedExposure";
 
-
 const BATCH_SIZE = 6;
-const SEEN_KEY = "indieclash_discovery_seen_v1";
 
 interface FairDiscoverySectionProps {
   products: Product[];
-  renderLogo: (logo: string, className?: string) => React.ReactNode;
   onAdvance?: () => void;
 }
 
-function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscoverySectionProps) {
+function FairDiscoverySection({ products, onAdvance }: FairDiscoverySectionProps) {
   const [batchIndex, setBatchIndex] = useState(0);
-  const [seenIds, setSeenIds] = useState<Set<string>>(new Set());
-  const [isVisible, setIsVisible] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [gridHeight, setGridHeight] = useState<number>();
   const sectionRef = useRef<HTMLElement | null>(null);
   const gridRef = useRef<HTMLDivElement | null>(null);
   const isTransitioningRef = useRef(false);
   const recordedExposureIdsRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    const restoreTimer = window.setTimeout(() => {
-      try {
-        const storedSeen = JSON.parse(readSession(SEEN_KEY) || "[]");
-        if (Array.isArray(storedSeen)) {
-          setSeenIds(new Set(storedSeen.filter((id): id is string => typeof id === "string")));
-        }
-      } catch {
-        removeSession(SEEN_KEY);
-      }
-    }, 0);
-
-    return () => window.clearTimeout(restoreTimer);
-  }, []);
 
   const sequence = useMemo(() => [...products].sort((a, b) =>
     Date.parse(b.publishedAt || b.submittedAt) - Date.parse(a.publishedAt || a.submittedAt)
@@ -55,38 +35,8 @@ function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscovery
     const start = activeBatchIndex * BATCH_SIZE;
     return sequence.slice(start, start + BATCH_SIZE);
   }, [activeBatchIndex, sequence]);
-  const seenCount = useMemo(
-    () => sequence.reduce((count, product) => count + Number(seenIds.has(product.id)), 0),
-    [seenIds, sequence],
-  );
-
-  useEffect(() => {
-    const section = sectionRef.current;
-    if (!section || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => {
-      setIsVisible(entry.isIntersecting && entry.intersectionRatio >= 0.2);
-    }, { threshold: [0.2] });
-    observer.observe(section);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!isVisible || !visibleProducts.length) return;
-    const observer = new IntersectionObserver((entries) => {
-      const ids = entries.filter((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.5)
-        .map((entry) => (entry.target as HTMLElement).dataset.qualifiedExposureId)
-        .filter((id): id is string => Boolean(id));
-      if (!ids.length) return;
-      setSeenIds((current) => {
-        if (ids.every((id) => current.has(id))) return current;
-        const next = new Set([...current, ...ids]);
-        writeSession(SEEN_KEY, JSON.stringify([...next]));
-        return next;
-      });
-    }, { threshold: 0.5 });
-    gridRef.current?.querySelectorAll("[data-qualified-exposure-id]").forEach((card) => observer.observe(card));
-    return () => observer.disconnect();
-  }, [isVisible, visibleProducts]);
+  // Page progress is independent of the visibility-based impression tracking below.
+  const seenCount = activeBatchIndex * BATCH_SIZE + visibleProducts.length;
 
   useLayoutEffect(() => {
     const grid = gridRef.current;
@@ -127,15 +77,7 @@ function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscovery
     if (gridRef.current) setGridHeight(gridRef.current.getBoundingClientRect().height);
     onAdvance?.();
 
-    const swapBatch = () => {
-      if (activeBatchIndex >= batchCount - 1) {
-        removeSession(SEEN_KEY);
-        setSeenIds(new Set());
-        setBatchIndex(0);
-      } else {
-        setBatchIndex((current) => current + 1);
-      }
-    };
+    const swapBatch = () => setBatchIndex((activeBatchIndex + 1) % batchCount);
 
     const grid = gridRef.current;
     if (!grid || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -166,11 +108,11 @@ function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscovery
           <div className="exhibition-section-heading"><span className="exhibition-index" aria-hidden="true">02 /</span><h2 className="exhibition-section-title">Worth a closer look</h2></div>
         </div>
         <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-          <Link href="/underrated" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-zinc-600 hover:text-zinc-950">Explore all {products.length} products →</Link>
+          <Link href="/products" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-zinc-600 hover:text-zinc-950">Explore all {products.length} products →</Link>
           {batchCount > 1 && <div className="flex items-center gap-4">
             <span className="text-xs tabular-nums text-zinc-500">{seenCount} of {products.length} explored</span>
             <button type="button" onClick={showNext} disabled={isTransitioning} aria-controls="discovery-grid" aria-busy={isTransitioning}
-              className="min-h-11 min-w-36 rounded-md border border-violet-200 bg-violet-50/80 px-4 text-sm font-medium text-violet-700 shadow-2xs transition-colors hover:bg-violet-100 disabled:cursor-wait">
+              className="min-h-11 min-w-36 rounded-md border border-[#dfcfb4] bg-[#faf3e7]/80 px-4 text-sm font-medium text-[#89591e] shadow-2xs transition-colors hover:bg-[#f6e8cf] disabled:cursor-wait">
               {isTransitioning ? "Changing products…" : activeBatchIndex >= batchCount - 1 ? "Explore again ↻" : `Next ${Math.min(BATCH_SIZE, products.length - ((activeBatchIndex + 1) * BATCH_SIZE))} products →`}
             </button>
           </div>}
@@ -193,10 +135,8 @@ function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscovery
               className="product-card group relative flex h-80 flex-col bg-white p-5 transition-colors duration-150 hover:bg-zinc-50/90"
             >
               <div className="flex items-start justify-between gap-4">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-zinc-200/80 bg-white shadow-2xs">
-                  {renderLogo(product.logo, "w-7 h-7")}
-                </span>
-                {hasActiveDiscoveryBoost(product) && <span className="rounded border border-violet-200/80 bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700">Peer contributor</span>}
+                <ProductMark logo={product.logo} title={product.title} size="small" />
+                {hasActiveDiscoveryBoost(product) && <span className="rounded border border-[#dfcfb4]/80 bg-[#faf3e7] px-2 py-0.5 text-xs font-medium text-[#89591e]">Peer contributor</span>}
               </div>
               <div className="mt-5 flex-1">
                 <Link href={`/products/${encodeURIComponent(product.id)}`} prefetch className="card-primary-link line-clamp-2 text-lg font-semibold text-zinc-950 transition-colors group-hover:text-amber-600">
@@ -223,7 +163,7 @@ function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscovery
             sectionRef.current?.scrollIntoView({ block: "start", behavior: "auto" });
             sectionRef.current?.querySelector<HTMLButtonElement>("button[aria-controls='discovery-grid']")?.focus({ preventScroll: true });
           }}
-          className="min-h-11 rounded-md border border-violet-200 bg-violet-50 px-5 text-sm font-medium text-violet-700">
+          className="min-h-11 rounded-md border border-[#dfcfb4] bg-[#faf3e7] px-5 text-sm font-medium text-[#89591e]">
           {isTransitioning ? "Changing products…" : activeBatchIndex >= batchCount - 1 ? "Explore again ↑" : "See the next products ↑"}
         </button>
       </div>}
@@ -235,5 +175,5 @@ function FairDiscoverySection({ products, renderLogo, onAdvance }: FairDiscovery
 // render again when its own state or the product collection changes.
 export default React.memo(
   FairDiscoverySection,
-  (previous, next) => previous.products === next.products && previous.renderLogo === next.renderLogo && previous.onAdvance === next.onAdvance,
+  (previous, next) => previous.products === next.products && previous.onAdvance === next.onAdvance,
 );

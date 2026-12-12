@@ -5,6 +5,7 @@ import { Analytics } from "@vercel/analytics/react";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 import "./exhibition.css";
+import "./catalogue.css";
 import SubmissionAccessProvider from "./components/SubmissionAccess";
 
 const inter = Inter({

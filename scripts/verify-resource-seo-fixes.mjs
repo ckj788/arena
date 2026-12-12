@@ -26,6 +26,8 @@ const guides = load('lib/resourceGuides.ts', {});
 const link = props => React.createElement('a', props);
 const jsx = await import('react/jsx-runtime');
 const pageMocks = {
+  './library.module.css': { default: {} },
+  './GuidePrint': { default: () => null },
   'react/jsx-runtime': jsx,
   '@/app/components/NavigationLink': { default: link },
   '@/app/components/PublicSiteHeader': { default: () => null },
@@ -49,7 +51,9 @@ const directory = load('app/resources/ResourceDirectory.tsx', {
 });
 const html = renderToStaticMarkup(React.createElement(directory.default));
 const summaries = [...html.matchAll(/<summary\b[^>]*>([\s\S]*?)<\/summary>/g)];
-assert.equal(summaries.length, 12);
+assert.equal(summaries.length, 30);
+assert.equal(new Set(resources.LAUNCH_RESOURCES.map(item => item.url)).size, summaries.length);
+assert.equal(new Set(resources.LAUNCH_RESOURCES.map(item => item.name)).size, summaries.length);
 for (const [index, item] of resources.LAUNCH_RESOURCES.entries()) {
   assert(item.submissionCondition.length > 20, item.name);
   assert.match(item.reviewedAt, /^\d{4}-\d{2}-\d{2}$/);
@@ -57,8 +61,8 @@ for (const [index, item] of resources.LAUNCH_RESOURCES.entries()) {
 }
 assert(summaries.find(m => m[1].includes('Fazier'))[1].includes('homepage or footer'));
 assert(summaries.find(m => m[1].includes('Uneed'))[1].includes('score 10'));
-assert.equal(resources.LAUNCH_RESOURCES.filter(item => item.cost === 'Free').length, 8);
-assert.equal(resources.LAUNCH_RESOURCES.filter(item => item.cost === 'Check plans').length, 3);
+assert.equal(resources.LAUNCH_RESOURCES.filter(item => item.cost === 'Free').length, 18);
+assert.equal(resources.LAUNCH_RESOURCES.filter(item => item.cost === 'Check plans').length, 11);
 
 let products = [{ id: 'existing', submittedAt: '2026-09-24T00:00:00Z' }];
 let matches = [];
@@ -142,4 +146,4 @@ assert.equal(records.products.length, 1005);
 assert(records.products.some(item => item.id === 'product-1004'));
 assert.equal(records.matches.length, 1);
 assert(ranges.some(item => item.table.endsWith('products') && item.from === 1000));
-console.log('PASS: hidden badge removed; resource sharing metadata; 12 SSR submission conditions; fresh sitemap products/matches; database errors propagate. No live writes.');
+console.log('PASS: hidden badge removed; resource sharing metadata; 30 SSR submission conditions; fresh sitemap products/matches; database errors propagate. No live writes.');

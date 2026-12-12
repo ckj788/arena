@@ -67,9 +67,9 @@ entries and category-based discovery diversification stay disabled.
 
 - `/products/[slug]` is the canonical product identity page. Legacy `/reviews/[slug]` URLs permanently redirect to it.
 - `/categories/[slug]` remains disabled. If enabled later, thin category pages remain `noindex,follow` until they contain at least four products.
-- `/underrated` orders real products by qualified visibility rather than payment or raw popularity.
+- `/products` lists launches newest first with search and category filters. Legacy `/underrated` URLs redirect permanently to it.
 - `/versus/[product-a]-vs-[product-b]` is indexable only when that exact matchup exists in Supabase. Unknown products and fabricated matchups return a real `404` with `noindex`.
-- `/sitemap.xml` contains the homepage, product directory, underrated discovery, sufficiently populated category pages, real product pages, and deduplicated real matchup pages. `/robots.txt` keeps public pages crawlable while excluding API and auth endpoints.
+- `/sitemap.xml` contains the homepage, product directory, sufficiently populated category pages, real product pages, and deduplicated real matchup pages. `/robots.txt` keeps public pages crawlable while excluding API and auth endpoints.
 - Product and matchup pages emit canonical metadata, Open Graph/Twitter metadata, breadcrumbs, and visible-content-matched JSON-LD. Free listings use nofollow. Each paid listing receives one followed website link on its product profile. User-supplied social/profile links remain marked `ugc`.
 
 After the production deployment, submit `https://www.indieclash.com/sitemap.xml` in Google Search Console and inspect the homepage plus a representative product and matchup URL.

@@ -11,10 +11,15 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/resourceGuides.ts', '
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, { module: guideModule, exports: guideModule.exports });
 const guides = guideModule.exports.RESOURCE_GUIDES;
-assert.equal(guides.length, 3);
+const topics = guideModule.exports.GUIDE_TOPICS;
+assert(guides.length >= 8);
+assert.deepEqual(new Set(guides.map(guide => guide.topic)), new Set(topics.map(topic => topic.id)));
 assert.equal(new Set(guides.map(guide => guide.slug)).size, guides.length);
 const knownPaths = new Set(['/', '/?submit=1', '/products', '/arena', '/resources', '/resources/startup-launch-directories', ...guides.map(guide => `/resources/${guide.slug}`)]);
 for (const guide of guides) {
+  for (const section of guide.sections.filter(section => section.template)) {
+    assert(section.example?.text || section.checklist?.length, `Missing template in ${guide.slug}/${section.id}`);
+  }
   assert.equal(new Set(guide.sections.map(section => section.id)).size, guide.sections.length);
   const words = guide.sections.flatMap(section => [...section.paragraphs, ...(section.checklist || []), section.example?.text || '']).join(' ').split(/\s+/).length;
   assert(words >= 650, `${guide.slug}: expected a substantive guide, got ${words} words`);
@@ -30,7 +35,9 @@ assert(['localhost', '127.0.0.1'].includes(new URL(base).hostname), 'Only inspec
 const sitemapResponse = await fetch(`${base}/sitemap.xml`);
 assert.equal(sitemapResponse.status, 200);
 const sitemap = await sitemapResponse.text();
-assert(sitemap.includes('/products/safety-fixture-0</loc>'), 'Requires the isolated fixture build');
+if (!process.argv.includes('--local-catalogue')) {
+  assert(sitemap.includes('/products/safety-fixture-0</loc>'), 'Requires the isolated fixture build');
+}
 const locations = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
 assert.equal(new Set(locations).size, locations.length);
 for (const guide of guides) {
@@ -79,8 +86,9 @@ try {
     assert.equal(article.dateModified, guide.updatedAt);
     assert(structured.some(item => item['@type'] === 'BreadcrumbList'));
     assert(await page.$$eval('nav[aria-label="On this page"] a', nodes => nodes.length === 6 && nodes.every(node => document.getElementById(node.hash.slice(1)))));
-    assert(await page.$('a[href="/?submit=1"]'));
-    assert(await page.$('a[href="/products"]'));
+    assert(await page.$('main a[href="/submit"]'));
+    assert(await page.$('main a[href="/resources"]'));
+    assert.equal(await page.$('main a[href^="/products/"]'), null);
     console.log(`PASS no-JS HTTP/SEO: ${route}`);
   }
   assert.equal(titles.size, guides.length);
@@ -91,8 +99,15 @@ try {
   assert(await page.$('main a[href="/resources/startup-launch-directories"]'), 'The original directory remains linked from the hub');
   assert(await page.$$eval('header a', nodes => nodes.filter(node => node.textContent.trim() === 'Resources').every(node => node.getAttribute('href') === '/resources')));
   for (const guide of guides) assert(await page.$(`a[href="/resources/${guide.slug}"]`));
-  const parts = await page.$eval('script[type="application/ld+json"]', node => JSON.parse(node.textContent).hasPart);
-  assert.equal(parts.length, 4);
+  const parts = await page.$$eval('script[type="application/ld+json"]', nodes => nodes.flatMap(node => JSON.parse(node.textContent).hasPart || []));
+  assert.equal(parts.length, guides.length + 1);
+  for (const guide of guides) assert(parts.some(part => part.url === `https://www.indieclash.com/resources/${guide.slug}`));
+  const templates = await page.$$eval('nav[aria-label="Launch templates"] a', links => links.map(link => link.getAttribute('href')));
+  assert(templates.length >= 4);
+  for (const href of templates) {
+    const [route, id] = href.split('#');
+    assert(guides.find(guide => route === '/resources/' + guide.slug)?.sections.some(section => section.id === id && section.template), href);
+  }
   await page.goto(`${base}/resources/startup-launch-directories`, { waitUntil: 'domcontentloaded' });
   assert.equal(await page.$eval('link[rel="canonical"]', node => node.href), 'https://www.indieclash.com/resources/startup-launch-directories');
   assert(await page.$('main a[href="/resources"]'), 'The original directory links back to the hub');
@@ -105,6 +120,23 @@ try {
   assert((await page.$eval('h1', node => node.textContent)).includes('Every Product'));
 
   await page.setJavaScriptEnabled(true);
+  await page.evaluateOnNewDocument(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      async writeText(text) { window.copiedTemplate = text; },
+    } });
+  });
+  await page.goto(base + '/resources', { waitUntil: 'networkidle2' });
+  await page.click('nav[aria-label="Launch templates"] a[href$="#community-post"]');
+  await page.waitForSelector('#community-post button');
+  await page.click('#community-post button');
+  await page.waitForFunction(() => window.copiedTemplate?.includes('[specific obstacle]'));
+  assert.equal(await page.evaluate(() => window.copiedTemplate), await page.$eval('#community-post aside p', el => el.textContent));
+  await page.goto(base + '/resources/startup-launch-directories', { waitUntil: 'networkidle2' });
+  assert.equal(await page.$('main a[href^="/products/"]'), null);
+  await page.type('main input[type="search"]', 'Indie Clash');
+  await page.waitForFunction(() => document.querySelectorAll('main article').length === 1);
+  assert((await page.$eval('main article summary', el => el.textContent)).includes('$5.99'));
+  console.log('PASS template navigation, mocked clipboard and directory search');
   for (const width of [1440, 390]) {
     await page.setViewport({ width, height: width === 1440 ? 1000 : 844 });
     await page.goto(`${base}/resources/startup-launch-directories`, { waitUntil: 'domcontentloaded' });

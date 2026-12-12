@@ -5,7 +5,7 @@ export default function LaunchGuideSections() {
   return <>
     <section id="free-directories" className={sectionClass} aria-labelledby="free-heading">
       <h2 id="free-heading" className="text-2xl font-semibold">Free startup directories: what does free include?</h2>
-      <p className={paragraphClass}>For a first launch with no budget, compare the cost of submission with the time and conditions attached. Product Hunt and Indie Clash offer free submission. Other free options may involve a review backlog, a reciprocal link or requirements to keep a listing published.</p>
+      <p className={paragraphClass}>For a first launch with no budget, compare the time and conditions attached to each free option. Indie Clash includes one free listing per account. Other platforms may have a review backlog, require a reciprocal link or set conditions for keeping a listing published.</p>
       <div className="mt-6 grid gap-6 md:grid-cols-3">
         <div><h3 className="font-semibold">Plan for the queue</h3><p className={paragraphClass}>PitchWall lists a minimum 30-day wait for its free launch. AlternativeTo says ordinary review can take months. These can complement a launch plan, but are poor choices for a fixed deadline unless the platform confirms timing.</p></div>
         <div><h3 className="font-semibold">Check the conditions</h3><p className={paragraphClass}>Fazier requires a backlink for its free submission. Uneed ties continued publication and free-tier dofollow links to upvote scores. Confirm that these requirements suit your product before spending time preparing a listing.</p></div>

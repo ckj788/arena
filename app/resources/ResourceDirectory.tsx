@@ -13,10 +13,14 @@ export default function ResourceDirectory() {
   useSurfaceMotion(true, ref);
   const resetFilters = () => { setQuery(""); setCost("All"); setScenario("All launches"); };
   const hasFilters = Boolean(query || cost !== "All" || scenario !== "All launches");
+  const search = query.trim().toLowerCase();
+  const compactName = search.replace(/\s+/g, "");
   const filtered = LAUNCH_RESOURCES.filter(item =>
     (cost === "All" || item.cost === cost) &&
     (!LAUNCH_SCENARIOS[scenario] || LAUNCH_SCENARIOS[scenario]!.includes(item.name)) &&
-    `${item.name} ${item.kind} ${item.fit} ${item.timing} ${item.submissionCondition}`.toLowerCase().includes(query.trim().toLowerCase()));
+    (item.name.toLowerCase().replace(/\s+/g, "").includes(compactName) ||
+      item.alias?.toLowerCase().includes(compactName) ||
+      `${item.kind} ${item.fit} ${item.timing} ${item.submissionCondition}`.toLowerCase().includes(search)));
   return (
     <div ref={ref}>
       <div className="mb-6 grid gap-3 sm:grid-cols-3" aria-label="Quick platform selection">

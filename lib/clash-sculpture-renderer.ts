@@ -1,5 +1,3 @@
-import { CLASH_BRAND } from "./clash-brand";
-
 type Point = [number, number, number];
 type Face = { points: Point[]; material: number };
 
@@ -12,7 +10,11 @@ function foldedSolid(outline: Point[], ridge: Point, material: number): Face[] {
   const center = outline.reduce((sum, point) => sum.map((value, axis) => value + point[axis] / outline.length) as Point, [0, 0, 0] as Point);
   const inset = (point: Point, z: number): Point => [center[0] + (point[0] - center[0]) * .976, center[1] + (point[1] - center[1]) * .976, z];
   const front = outline.map(point => inset(point, point[2] + 2));
-  const back = outline.map(([x, y, z]): Point => [x, y, z - 40]);
+  // Taper the rear face so both inner glass edges catch light at rest.
+  const rearOffset = material === 0 ? 13 : -13;
+  const back = outline.map(([x, y, z]): Point => [
+    x + rearOffset, center[1] + (y - center[1]) * .90, z - 40,
+  ]);
   const backInset = back.map(point => inset(point, point[2] - 2));
   const faces = outline.flatMap((point, index): Face[] => {
     const next = (index + 1) % outline.length;
@@ -23,7 +25,10 @@ function foldedSolid(outline: Point[], ridge: Point, material: number): Face[] {
       { points: [backInset[index], backInset[next], back[next], back[index]], material },
     ];
   });
-  faces.push({ points: backInset, material });
+  const rearRidge: Point = [ridge[0] + rearOffset, ridge[1], -44];
+  backInset.forEach((point, index) => {
+    faces.push({ points: [point, backInset[(index + 1) % backInset.length], rearRidge], material });
+  });
   const interior: Point = [center[0], center[1], -2];
   return faces.map(face => {
     const normal = cross(subtract(face.points[1], face.points[0]), subtract(face.points[2], face.points[0]));
@@ -38,7 +43,7 @@ function geometry() {
     const across = subtract(b,a), down = subtract(c,a);
     const normal = unit(cross(across,down));
     const divisions = 12;
-    const curvature = material === 1 ? 3.5 : 1.1;
+    const curvature = 0.8;
     const sample = (i: number,j: number) => {
       const u = i/divisions, v = j/divisions, w = 1-u-v;
       // A gently crowned glaze surface catches a continuous reflection across each fold.
@@ -116,79 +121,67 @@ void main() {
 
 const fragmentSource = `
 precision highp float;
-uniform vec3 uCyan;
-uniform vec3 uPurple;
 varying vec3 vPosition;
 varying vec3 vNormal;
 varying vec3 vLocal;
 varying float vMaterial;
-const float PI = 3.14159265;
-float noise(vec3 p) { return fract(sin(dot(p, vec3(12.9898,78.233,37.719))) * 43758.5453); }
-vec3 fresnel(float angle, vec3 f0) { return f0 + (1.-f0) * pow(1.-angle,5.); }
-vec3 light(vec3 n, vec3 v, vec3 l, vec3 radiance, vec3 base, float metal, float rough) {
-  vec3 h = normalize(v+l);
-  float nl = max(dot(n,l),0.), nv = max(dot(n,v),.001), nh = max(dot(n,h),0.);
-  float alpha = rough*rough, a2 = alpha*alpha;
-  float denominator = nh*nh*(a2-1.)+1.;
-  float distribution = a2/(PI*denominator*denominator);
-  float k = (rough+1.)*(rough+1.)/8.;
-  float masking = nv/(nv*(1.-k)+k) * nl/(nl*(1.-k)+k);
-  vec3 f = fresnel(max(dot(h,v),0.), mix(vec3(.04),base,metal));
-  vec3 specular = distribution*masking*f/(4.*nv*max(nl,.001));
-  vec3 diffuse = (1.-f)*(1.-metal)*base/PI;
-  return (diffuse+specular)*radiance*nl;
+
+float softbox(float distanceToCenter, float width) {
+  float d = distanceToCenter / width;
+  return exp(-d*d);
 }
-// Analytic studio softboxes in reflected world space; rough materials blur their edges.
-vec3 studio(vec3 r, float rough) {
-  vec3 room = mix(vec3(.035,.045,.065),vec3(.58,.61,.65),smoothstep(-.8,.65,-r.y));
-  float blur = .04 + rough*.6;
-  vec3 key = normalize(vec3(-.5,-.65,.56));
-  vec3 rim = normalize(vec3(.76,-.1,-.62));
-  float keyBox = smoothstep(.89-blur,.98,dot(r,key));
-  float rimBox = smoothstep(.94-blur*.45,.99,dot(r,rim));
-  float lower = smoothstep(.95-blur,.995,dot(r,normalize(vec3(.15,.75,.6))));
-  float panelBlur = .018 + rough*.48;
-  float vertical = smoothstep(-.38-panelBlur,-.38+panelBlur,r.x) * (1.-smoothstep(-.12-panelBlur,-.12+panelBlur,r.x));
-  vertical *= smoothstep(-.8,-.6,r.y) * (1.-smoothstep(.38,.58,r.y)) * smoothstep(.35,.7,r.z);
-  float overhead = smoothstep(-.58-panelBlur,-.58+panelBlur,r.y) * (1.-smoothstep(-.44-panelBlur,-.44+panelBlur,r.y));
-  overhead *= smoothstep(.3,.65,r.z);
-  return room + vec3(2.6,2.5,2.35)*keyBox + vec3(1.5,1.65,1.9)*rimBox + vec3(.42,.36,.3)*lower
-    + vec3(7.5,7.3,7.)*vertical + vec3(5.,5.1,5.4)*overhead;
+
+vec3 pearl(vec3 n, vec3 v) {
+  float facing = max(dot(n,v),0.);
+  float key = max(dot(n,normalize(vec3(-.38,-.46,.8))),0.);
+  vec3 tint = mix(vec3(.38,.59,.66),vec3(.59,.49,.7),n.x*.5+.5);
+  vec3 color = mix(vec3(.28,.32,.4),vec3(.90,.94,.97),smoothstep(.05,.94,key));
+  color = mix(color,tint,.25);
+  color += .18*pow(key,12.) + .23*softbox(facing-.36,.16);
+  color += .22*softbox(n.y+.62,.08)*softbox(n.x+.18,.42);
+  return mix(tint*.7,color,smoothstep(.0,.27,facing));
 }
+
 void main() {
-  bool aluminum = vMaterial < .5;
-  bool sphere = vMaterial > 1.5;
-  vec3 base = sphere ? vec3(.66,.71,.76) : pow(aluminum ? uCyan : uPurple,vec3(2.2));
-  float metal = aluminum ? .92 : .0;
-  float rough = aluminum ? .43 : .16;
-  if (sphere) { metal = 1.; rough = .19; }
   vec3 n = normalize(vNormal);
-  if (!gl_FrontFacing) n = -n;
   vec3 v = normalize(vec3(0.,0.,850.)-vPosition);
-  if (aluminum) {
-    float grain = noise(floor(vLocal*3.));
-    float brush = noise(vec3(floor(vLocal.x*.2),floor(vLocal.y*14.),floor(vLocal.z*.2)));
-    base *= .92 + grain*.06 + brush*.1;
-    rough += (grain-.5)*.045;
+  if (dot(n,v) < 0.) n = -n;
+  if (vMaterial > 1.5) {
+    gl_FragColor = vec4(pearl(n,v),1.);
+    return;
   }
-  vec3 reflection = reflect(-v,n);
-  float nv = max(dot(n,v),0.);
-  vec3 f0 = mix(vec3(.04),base,metal);
-  vec3 f = fresnel(nv,f0);
-  vec3 color = base*(1.-metal)*(.22+.16*max(-n.y,0.));
-  color += studio(reflection,rough)*f*(1.-rough*.55);
-  color += light(n,v,normalize(vec3(-.45,-.6,.66)),vec3(4.5,4.35,4.1),base,metal,max(rough,.28));
-  color += light(n,v,normalize(vec3(.72,.2,.66)),vec3(.75,.85,1.15),base,metal,max(rough,.35));
-  if (sphere) color += vec3(.02,.12,.14)*max(-n.x,0.) + vec3(.09,.035,.14)*max(n.x,0.);
-  // A soft contact shade where the two folds approach the floating core.
-  if (!sphere) color *= .86 + .14*smoothstep(16.,80.,length(vLocal.xy-vec2(0.,-19.)));
-  color = color/(color+vec3(1.));
-  gl_FragColor = vec4(pow(color,vec3(1./2.2)),1.);
+
+  bool cyan = vMaterial < .5;
+  float facing = clamp(dot(n,v),0.,1.);
+  vec3 reflected = reflect(-v,n);
+  vec3 transmitted = refract(-v,n,1./1.49);
+  // Tint the transmitted studio light by the depth and slope of the facet.
+  float height = clamp(.5 - (vLocal.y + (cyan ? 42. : -52.))/275.,0.,1.);
+  float light = clamp(.16 + .48*height - .7*n.y - .21*transmitted.y,0.,1.);
+  vec3 deep = cyan ? vec3(.00,.45,.54) : vec3(.24,.075,.46);
+  vec3 pale = cyan ? vec3(.33,.76,.79) : vec3(.63,.48,.81);
+  vec3 color = mix(deep,pale,light);
+  float edge = pow(1.-facing,3.);
+  color *= .8 + .2*smoothstep(.0,.7,facing);
+
+  // A wide diagonal strip light and its narrower reflection on the polished rim.
+  float panel = dot(vLocal.xy,vec2(.8,.6)) - (cyan ? -95. : 92.);
+  panel += 48.*reflected.x + 6.*reflected.y;
+  float shine = .48*softbox(panel,44.) + .30*softbox(panel,13.);
+  float rim = softbox(reflected.x + reflected.y*.4 - .64,.12);
+  float glint = .22*rim + .48*edge;
+  float bevel = softbox(abs(vLocal.z+2.)-21.,.85);
+  float highlight = shine*(cyan ? .19 : .90)*facing + glint + .34*bevel;
+  color = mix(color,vec3(.995,.995,1.),min(highlight,1.));
+  // Let the actual honeycomb show through the broad faces. The thicker
+  // edges and reflected strip light transmit less of the background.
+  float opacity = mix(.73, .97, clamp(1.-smoothstep(.18,.95,facing) + highlight,0.,1.));
+  gl_FragColor = vec4(color * opacity, opacity);
 }`;
 
 /** A small GPU renderer: real surface normals, depth testing and distinct material responses. */
 export function createClashSculptureRenderer(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: false });
+  const gl = canvas.getContext("webgl", { alpha: true, antialias: true, premultipliedAlpha: true });
   if (!gl) return null;
   const compile = (type: number, source: string) => {
     const shader = gl.createShader(type)!;
@@ -232,8 +225,6 @@ export function createClashSculptureRenderer(canvas: HTMLCanvasElement) {
   const angles = gl.getUniformLocation(program,"uAngles");
   const float = gl.getUniformLocation(program,"uFloat");
   const breath = gl.getUniformLocation(program,"uBreath");
-  gl.uniform3fv(gl.getUniformLocation(program,"uCyan"),CLASH_BRAND.cyan.rgbLight.map((value,axis) => (value*.35+CLASH_BRAND.cyan.rgbDark[axis]*.65)/255));
-  gl.uniform3fv(gl.getUniformLocation(program,"uPurple"),CLASH_BRAND.purple.rgbDark.map(value => value/255));
   gl.enable(gl.DEPTH_TEST);
   // The brand geometry uses screen-space Y, so projection reverses winding.
   gl.frontFace(gl.CW);

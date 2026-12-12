@@ -51,7 +51,6 @@ export default async function CategoriesPage() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4">
           <Link href="/" className="text-xl font-bold tracking-tight text-zinc-950">INDIE CLASH</Link>
           <div className="flex items-center gap-4 text-xs text-zinc-500">
-            <Link href="/underrated" className="transition hover:text-zinc-900">Underrated</Link>
             <Link href="/products" className="transition hover:text-zinc-900">All products</Link>
           </div>
         </div>

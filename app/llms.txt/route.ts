@@ -19,7 +19,6 @@ Indie Clash exists to give independent products durable discovery rather than a 
 - Live Arena: ${SITE_URL}/arena
 - Champions and how Indie Clash works: ${SITE_URL}/champions
 - Product directory: ${SITE_URL}/products
-- Underrated products: ${SITE_URL}/underrated
 - Launch resources: ${SITE_URL}/resources
 - Startup launch directories: ${SITE_URL}/resources/startup-launch-directories
 ${RESOURCE_GUIDES.map(guide => `- ${guide.title}: ${SITE_URL}/resources/${guide.slug}`).join("\n")}

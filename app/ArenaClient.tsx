@@ -1238,72 +1238,6 @@ export default function ArenaClient({
     return <span className="inline-block shrink-0">{compactSymbol}</span>;
   }, []);
 
-  const renderDiscoveryFeedBadge = useCallback((item: Product) => {
-    const trustedImage = trustedProductImageUrl(item.logo);
-    const localPreview = !supabase && item.logo?.startsWith("data:image") ? item.logo : undefined;
-    const isEmoji = item.logo && item.logo.length <= 4 && !item.logo.includes(":") && !item.logo.includes("/");
-
-    // Curated high-aesthetic squircle badge themes matching discovery feed mockup
-    const hash = (item.title || item.id).split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
-    const badgeThemes = [
-      "bg-violet-100/80 text-violet-700 border-violet-200/80",
-      "bg-emerald-100/80 text-emerald-800 border-emerald-200/80",
-      "bg-zinc-900 text-white border-zinc-950 shadow-2xs",
-      "bg-amber-100/80 text-amber-800 border-amber-200/80",
-      "bg-blue-100/80 text-blue-700 border-blue-200/80",
-      "bg-rose-100/80 text-rose-700 border-rose-200/80",
-    ];
-    const themeClass = badgeThemes[hash % badgeThemes.length];
-
-    let monogram = "";
-    if (item.title) {
-      const parts = item.title.trim().split(/\s+/);
-      if (parts.length >= 2) {
-        monogram = (parts[0][0] + parts[1][0]).toUpperCase();
-      } else {
-        monogram = item.title.slice(0, 2).toUpperCase();
-      }
-    } else {
-      monogram = "IC";
-    }
-
-    if (trustedImage || localPreview) {
-      return (
-        <span className={`w-12 h-12 relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-zinc-200/80 shadow-2xs ${themeClass}`}>
-          <span aria-hidden="true" className="font-bold text-sm tracking-tight select-none">
-            {monogram}
-          </span>
-          <img
-            key={trustedImage || localPreview}
-            src={trustedImage || localPreview}
-            alt={item.title}
-            loading="lazy"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 h-full w-full bg-white object-contain p-1 rounded-xl"
-            onError={(event) => {
-              event.currentTarget.style.display = "none";
-            }}
-          />
-        </span>
-      );
-    }
-
-    if (isEmoji && /\p{Emoji}/u.test(item.logo)) {
-      return (
-        <span className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 text-2xl bg-zinc-50 border border-zinc-200/80 shadow-2xs select-none">
-          {item.logo}
-        </span>
-      );
-    }
-
-    return (
-      <span className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 font-bold border text-sm select-none shadow-2xs tracking-tight ${themeClass}`}>
-        {monogram}
-      </span>
-    );
-  }, [supabase]);
-
   const isProductOwner = (p: Product, _userTwitter: string, userSubId?: string) => {
     if (supabase) return Boolean(userLoggedIn && userSubId && ownership.userId === userSubId && ownership.ids.includes(p.id));
     // Local-only submissions are tracked in the browser; cloud ownership always uses auth.uid().
@@ -1812,13 +1746,14 @@ export default function ArenaClient({
           visibleProducts={visibleProducts}
           bracket={bracket}
           activeMatch={activeMatch}
-          renderLogo={renderLogo}
-          renderDiscoveryFeedBadge={renderDiscoveryFeedBadge}
           synthClick={synthClick}
           handleDiscoveryAdvance={handleDiscoveryAdvance}
         />}
 
         {page === "arena" && <ArenaBoard
+          signedIn={Boolean(userLoggedIn)}
+          onOpenDashboard={() => setCurrentView("console")}
+          onSubmitProduct={openSubmissionPage}
           bracket={bracket}
           activeMatch={activeMatch}
           currentRoundMatches={currentRoundMatches}
@@ -2360,14 +2295,9 @@ export default function ArenaClient({
           Developer testing console (PM control panel)
          ======================================================== */}
       {process.env.NODE_ENV === "development" && !isSubmissionPage && (
-        <div className="fixed bottom-4 right-4 z-40 bg-white/95 backdrop-blur-md border border-zinc-200/90 shadow-lg rounded-xl p-4 max-w-xs transition-all text-zinc-900 text-xs space-y-3" style={{ willChange: "transform" }}>
-          <div className="flex justify-between items-center pb-2 border-b border-zinc-200/80">
-            <span className="font-mono text-[9px] text-zinc-500 uppercase tracking-widest font-semibold">
-              DEV_CONSOLE
-            </span>
-            <span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse"></span>
-          </div>
-          <div className="space-y-2">
+        <details className="fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)] rounded-xl border border-zinc-200/90 bg-white/95 p-3 text-xs text-zinc-900 shadow-lg backdrop-blur-md">
+          <summary className="cursor-pointer font-mono text-[10px] text-zinc-500 uppercase tracking-widest font-semibold">Dev console</summary>
+          <div className="mt-3 space-y-2">
             {!bracket || bracket.status === "preparing" ? (
               <>
                 {bracket && (
@@ -2437,7 +2367,7 @@ export default function ArenaClient({
               🔄 Reset Arena
             </button>
           </div>
-        </div>
+        </details>
       )}
 
       {/* ========================================================

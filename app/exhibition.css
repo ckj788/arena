@@ -37,6 +37,15 @@
 }
 .exhibition-kicker::before { content: ""; width: 24px; height: 1px; background: #ad8b55; }
 .exhibition-hero { padding: 52px 0 0; position: relative; }
+.arena-app:has(.exhibition-hero) .ambient-bg {
+  background: linear-gradient(110deg, #fcf8f1, #fff 58%, #fffdfb);
+}
+.arena-app:has(.exhibition-hero) .ambient-light { display: none; }
+.arena-app:has(.exhibition-hero) .ambient-grain { opacity: .055; }
+.arena-app:has(.exhibition-hero) .ambient-inlay { opacity: .6; }
+.arena-app:is([data-main-page="arena"],[data-main-page="champions"]) .ambient-light {
+  background: linear-gradient(52deg, transparent 38%, #fffefbc9 52%, #d2c5b326 54%, transparent 69%);
+}
 .exhibition-hero-layout {
   max-width: 1280px; padding: 0 32px; margin: auto;
   display: grid; grid-template-columns: 1.15fr 1fr; gap: 32px; align-items: center;
@@ -76,7 +85,7 @@
 .exhibition-ledger-principles > span { display: inline-flex; align-items: center; gap: 20px; }
 .exhibition-ledger-principles > span:not(:last-child)::after { content: "/"; color: #b3a58f; }
 .clash-sculpture { position: relative; max-width: 520px; width: 100%; margin-inline: auto; }
-.clash-sculpture::before {
+.clash-sculpture:not(.clash-sculpture--discover)::before {
   content: ""; position: absolute; inset: 8% 4% 9%; border-radius: 50%;
   background: radial-gradient(ellipse, rgb(210 184 137 / 14%), transparent 66%); pointer-events: none;
 }
@@ -87,6 +96,7 @@
   font: 9px/1.5 var(--font-mono); letter-spacing: .15em;
 }
 .sculpture-fold { transform-box: fill-box; transform-origin: center; }
+.sculpture-preview .sculpture-fold { opacity: .78; }
 .sculpture-interaction { position: relative; cursor: grab; touch-action: pan-y; border-radius: 8px; outline: none; }
 .sculpture-interaction[data-dragging="true"] { cursor: grabbing; }
 .sculpture-interaction:focus-visible { outline: 1px solid #a88142; outline-offset: -24px; }
@@ -131,13 +141,14 @@
   font-family: var(--font-display), sans-serif; font-size: 24px; font-weight: 500; letter-spacing: -.035em; color: #8a795f;
 }
 .exhibition-champions-heading { padding: 38px 0 48px; }
-.exhibition-champions-heading h1 { font-size: clamp(54px, 6.5vw, 88px); }
+.exhibition-champions-heading h1 { font-size: clamp(44px, 6vw, 72px); }
 .exhibition-champions-heading .exhibition-kicker { color: #8b642d; }
 .exhibition-champions-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .exhibition-champion {
   position: relative; background: #fffefa; border-color: #dcd7cc; border-radius: 8px;
   min-height: 250px; padding: 28px; box-shadow: 0 12px 30px -24px rgb(57 42 19 / 20%);
 }
+.exhibition-champions-grid .exhibition-champion:only-child { grid-column: 1 / -1; }
 .exhibition-champion:first-child { grid-column: span 2; background: linear-gradient(120deg, #f4ead3, #fffdf7 75%); }
 .exhibition-champion a[href^="/products/"] { font-family: var(--font-display), sans-serif; font-size: 25px; line-height: 1.2; font-weight: 500; text-transform: none; letter-spacing: -.03em; }
 .exhibition-champion:first-child a[href^="/products/"] { font-size: 36px; }
@@ -166,22 +177,105 @@
   .exhibition-champions-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {
-  .exhibition-hero { padding-top: 24px; }
+  .exhibition-hero { padding-top: 14px; }
   .exhibition-hero-layout { grid-template-columns: 1fr; padding-inline: 20px; gap: 0; }
-  .exhibition-hero-copy { padding: 24px 0 8px; }
-  .exhibition-hero-title { font-size: clamp(45px, 9.5vw, 68px); margin: 24px 0 20px; }
-  .exhibition-hero-description { font-size: 14px; }
-  .exhibition-hero-layout > .clash-sculpture { max-width: 280px; margin-top: -12px; margin-bottom: 24px; }
+  .exhibition-hero-copy { padding: 16px 0 8px; }
+  .exhibition-hero-title { font-size: clamp(45px, 9.5vw, 68px); margin: 18px 0 14px; }
+  .exhibition-hero-description { font-size: 14px; line-height: 1.65; }
+  .exhibition-hero-actions { margin-top: 20px; gap: 6px 16px; }
+  .exhibition-hero-actions .exhibition-button { padding-inline: 13px; font-size: 12px; gap: 10px; min-height: 44px; }
+  .exhibition-hero-actions a { font-size: 12px; gap: 6px; }
+  .site-glass-nav > div:first-child { min-height: 56px; }
+  .site-glass-nav .exhibition-button { padding-inline: 12px; min-height: 44px; font-size: 12px; }
+  .exhibition-nav-link { min-height: 44px; padding-inline: clamp(6px, 2.7vw, 14px); }
+  .exhibition-nav-link[aria-current="page"]::after { left: 9px; right: 9px; }
+  .exhibition-kicker { font-size: 10px; letter-spacing: .1em; }
+  #launches-section [data-home-reveal="launches-heading"] { margin-bottom: 12px; gap: 4px; }
+  #launches-section .exhibition-section-title + span { font-size: 9px; }
+  .exhibition-ledger { padding: 10px 0; }
+  .exhibition-ledger .exhibition-ledger-principles { display: none; }
+  .exhibition-hero-layout > .clash-sculpture { max-width: 224px; margin-block: -10px 2px; }
   .sculpture-caption { margin-inline: 28px; }
   .exhibition-ledger { margin-inline: 20px; font-size: 9px; gap: 7px; }
-  .exhibition-ledger-principles { width: 100%; gap: 6px 12px; }
-  .exhibition-ledger-principles > span { gap: 12px; }
   .exhibition-section-title { font-size: 27px; }
   .exhibition-arena-heading { padding-right: 0; min-height: 0; }
-  .exhibition-arena-heading .clash-sculpture { width: 190px; right: -80px; top: 16px; opacity: .24; }
-  .exhibition-arena-heading h1 { max-width: 360px; font-size: 42px; }
+  .exhibition-arena-heading .clash-sculpture { width: 140px; right: -18px; top: 0; opacity: .85; }
+  .exhibition-arena-heading h1 { max-width: calc(100% - 90px); font-size: 42px; text-wrap: balance; }
   .exhibition-champions-grid { grid-template-columns: 1fr; }
   .exhibition-champion:first-child { grid-column: auto; }
   .exhibition-champion:first-child a[href^="/products/"] { font-size: 28px; }
   .exhibition-resource-feature h2 { font-size: 30px; }
+}
+
+.arena-waiting {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  color: var(--exhibition-ink);
+  border: 1px solid var(--exhibition-line);
+  overflow: hidden;
+}
+.arena-invitation { padding: clamp(24px, 4vw, 56px); }
+.arena-invitation h2 { margin: 18px 0 12px; font-size: clamp(30px, 3vw, 42px); line-height: 1.1; letter-spacing: -.04em; font-weight: 500; }
+.arena-invitation h2 + p, .arena-rules p, .arena-lineup > p:last-child {
+  color: #635d54; font-size: 15px; line-height: 1.7; max-width: 52ch;
+}
+.arena-waiting-actions { margin-top: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }
+.arena-lineup {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 36px 22px;
+  background: radial-gradient(ellipse at center, #fffdf8, #f6efdf);
+  border-left: 1px solid var(--exhibition-line);
+}
+.arena-lineup .arena-caption, .arena-countdown { font: 12px/1.6 var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: #765326; }
+.arena-lineup > p:last-child { margin-top: 6px; font-size: 14px; }
+.arena-countdown strong { display: block; color: #292621; font-size: 32px; margin-bottom: 16px; }
+.arena-pair, .arena-entrants { display: flex; justify-content: center; align-items: center; gap: 12px; }
+.arena-pair { margin-bottom: 22px; }
+.arena-pair i { color: #896235; font: italic 29px Georgia, serif; }
+.arena-pair span {
+  display: grid; place-items: center; width: 84px; height: 90px;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: linear-gradient(140deg, #dbf3ee, #8ac2c6);
+  color: #255457; font: 500 30px var(--font-display), sans-serif;
+}
+.arena-pair span:last-child { background: linear-gradient(140deg, #f2eafc, #b8a2db); color: #513d74; }
+.arena-entrants { flex-wrap: wrap; gap: 10px; margin-top: 14px; max-width: 432px; }
+.arena-entrants button {
+  display: grid; place-items: center; height: 44px; width: 44px;
+  border: 1px solid var(--exhibition-line); border-radius: 9px; background: white;
+}
+.arena-entrants button:hover { border-color: #ab7843; }
+.arena-rules { grid-column: 1 / -1; border-top: 1px solid var(--exhibition-line); padding-inline: 24px; }
+.arena-rules summary { padding-block: 17px; color: #645845; cursor: pointer; font-size: 14px; font-weight: 500; }
+.arena-rules p { margin-bottom: 16px; max-width: 90ch; font-size: 14px; }
+.exhibition-champion p { font-size: 14px; line-height: 1.6; }
+.exhibition-champion > div:last-child { font-size: 12px; }
+@media (max-width: 767px) {
+  .arena-waiting { grid-template-columns: minmax(0, 1fr); }
+  .arena-lineup { border: 0; border-top: 1px solid var(--exhibition-line); padding: 24px 16px; }
+  .arena-pair span { width: 60px; height: 68px; font-size: 22px; }
+  .arena-waiting-actions .exhibition-button { gap: 12px; padding-inline: 12px; }
+  .arena-waiting-actions { gap: 6px 14px; }
+  .exhibition-arena-heading, .exhibition-champions-heading { padding: 0 0 20px; margin-bottom: 22px; }
+  .exhibition-champion { padding: 20px; }
+  .exhibition-discovery .product-card { padding: 20px; }
+}
+@media (max-width: 370px) {
+  .site-glass-nav .exhibition-button { font-size: 11px; padding-inline: 8px; }
+  .site-glass-nav .exhibition-wordmark { font-size: 13px; }
+  .exhibition-nav-link { padding-inline: 6px; font-size: 12px; }
+  .exhibition-hero-actions { gap: 4px 10px; }
+  .exhibition-hero-actions .exhibition-button { padding-inline: 10px; }
+  .exhibition-arena-heading h1 { font-size: 35px; }
+}
+.champion-engraving { position: absolute; pointer-events: none; display: none; color: #b48a49; opacity: .65; width: 156px; top: 30px; right: 12%; }
+@media(min-width: 768px) {
+  .exhibition-champion:first-child .champion-engraving { display: block; }
+  .exhibition-champion:first-child :is(a[href^="/products/"],p) { max-width: calc(85% - 160px); overflow-wrap: anywhere; }
+}
+@media(max-width: 639px) {
+  #launches-section [data-home-reveal="launches-heading"] > div:first-child > div { gap: 8px; }
+  #launches-section [data-home-reveal="launches-heading"] > div:first-child > p { display: none; }
+  #launches-section [data-home-reveal="launches-heading"] > div:last-child { padding-left: 0; }
+  #launches-section [data-home-reveal="launches-heading"] a { min-height: 40px; }
 }

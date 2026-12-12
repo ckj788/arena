@@ -9,7 +9,10 @@ const manifest = JSON.parse(fs.readFileSync('.next-fixture/prerender-manifest.js
 for (const path of ['/', '/products', '/champions', '/resources/startup-launch-directories', '/products/safety-fixture-0']) {
   assert.equal(manifest.routes[path].initialRevalidateSeconds, 3600, `Unexpected ISR interval for ${path}`);
 }
-assert(!manifest.routes['/underrated'], 'Each discovery visit must get a fresh initial order');
+assert(!manifest.routes['/underrated'], 'The old discovery URL should redirect to the directory');
+const legacyDirectory = await fetch(base + '/underrated', { redirect: 'manual' });
+assert.equal(legacyDirectory.status, 308);
+assert.equal(new URL(legacyDirectory.headers.get('location'), base).pathname, '/products');
 assert.equal(manifest.routes['/arena'].initialRevalidateSeconds, 300);
 const hash = value => createHash('sha256').update(value).digest('hex');
 async function read(path, status = 200) {
@@ -40,7 +43,7 @@ await read('/products/cache-new', 404);
 await mutate('/api/arena/products', { title: 'Cache New Product', tagline: 'A product for isolated production cache testing.', url: 'https://cache-new.example.com', description: 'This product exists only in a local test fixture and verifies immediate catalogue invalidation.', makerName: 'Cache fixture maker', makerTwitter: 'cachefixture', logo: '🚀', pricingModel: 'free' });
 assert((await read('/products/cache-new')).includes('Cache New Product'));
 assert((await read('/')).includes('Cache New Product'));
-assert((await read('/resources/startup-launch-directories')).includes('Cache New Product'));
+assert.equal(hash(await read('/resources/startup-launch-directories')), hash(before['/resources/startup-launch-directories']), 'New listings must not change the editorial directory guide');
 assert((await read('/sitemap.xml')).includes('/products/cache-new'));
 const rawImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
 const version = hash(rawImage).slice(0, 16);
@@ -57,4 +60,4 @@ await read('/products/safety-fixture-0', 404);
 await read('/versus/safety-fixture-0-vs-safety-fixture-1', 404);
 assert(!(await read('/sitemap.xml')).includes('/products/safety-fixture-0'));
 assert(!(await read('/')).includes('Safety Fixture 0'));
-console.log('PASS: production ISR intervals; real Next.js vote invalidation leaves unrelated pages cached; both critiques and vote totals refresh; new product recovers cached 404 and appears in homepage/resources/sitemap; legacy image bytes served separately; moderation immediately hides profile and matchup. Mutations affect only local fixture memory.');
+console.log('PASS: production ISR intervals, vote invalidation, critiques, vote totals, new product on homepage and sitemap, independent resources, legacy images and moderation. Mutations affect only local fixture memory.');

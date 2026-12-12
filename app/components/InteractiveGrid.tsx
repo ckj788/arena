@@ -1,6 +1,10 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useId, useRef } from "react";
+
+const HEX = 50;
+const STEP_X = 1.5 * HEX;
+const STEP_Y = Math.sqrt(3) * HEX;
 
 interface TrailPoint {
   x: number;
@@ -9,6 +13,7 @@ interface TrailPoint {
 }
 
 function InteractiveGrid() {
+  const patternId = useId();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -23,28 +28,37 @@ function InteractiveGrid() {
     const pointer = window.matchMedia("(hover: hover) and (pointer: fine)");
     const inlays = Array.from(root.querySelectorAll<SVGElement>(".ambient-inlay"));
     let scrollFrame: number | null = null;
+    let latticeY = 0;
+    let scale = 1;
+    let columns: number[] = [];
     const updateDepth = () => {
       scrollFrame = null;
       const scroll = motion.matches ? 0 : window.scrollY;
-      const span = window.innerHeight + 600;
-      root.style.setProperty("--lattice-y", `${-scroll * 0.075}px`);
+      const row = STEP_Y * scale;
+      const span = Math.ceil((height + 600) / row) * row;
+      const shift = -scroll * 0.075;
+      latticeY = shift % row;
+      root.style.setProperty("--lattice-y", `${latticeY}px`);
       inlays.forEach((inlay, index) => {
-        const start = window.innerHeight * [0.1, 0.76, 0.43, 1.08][index];
-        const offset = start - scroll * (index % 2 ? 0.23 : 0.16);
-        // Wrap only beyond the viewport, keeping detail present on long pages.
+        // The inlay's first cell is centred at (100, 86.6) in its viewBox.
+        const column = columns[index];
+        const start = height * [0.1, 0.76, 0.43, 1.08][index];
+        const stagger = (column % 2) / 2;
+        const offset = (Math.round(start / row - stagger) + stagger) * row + shift;
         const y = ((offset + 340) % span + span) % span - 340;
         inlay.style.setProperty("--inlay-y", `${y}px`);
       });
+      if (active || trail.length) {
+        if (animationFrame !== null) cancelAnimationFrame(animationFrame);
+        draw();
+      }
     };
     const scheduleDepth = () => {
       if (scrollFrame === null) scrollFrame = requestAnimationFrame(updateDepth);
     };
     window.addEventListener("scroll", scheduleDepth, { passive: true });
-    window.addEventListener("resize", scheduleDepth, { passive: true });
     motion.addEventListener("change", scheduleDepth);
-    updateDepth();
 
-    const HEX = 50;
     const REVEAL = 280;
     const ORANGE_RADIUS = 115;
     const TRAIL_LIFE = 720;
@@ -71,6 +85,13 @@ function InteractiveGrid() {
     function resizeCanvas() {
       if (!root || !canvas || !ctx) return;
       const rect = root.getBoundingClientRect();
+      // Next hides the outgoing page during navigation. A zero grid step
+      // would keep the drawing loop running forever while the pointer is active.
+      const inlayWidth = inlays[0].getBoundingClientRect().width;
+      if (!rect.width || !rect.height || !inlayWidth) {
+        stop();
+        return;
+      }
 
       width = rect.width;
       height = rect.height;
@@ -79,7 +100,15 @@ function InteractiveGrid() {
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
 
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+      scale = inlayWidth / 300;
+      columns = inlays.map(inlay => {
+        const left = parseFloat(getComputedStyle(inlay).left);
+        const column = Math.round(left / (STEP_X * scale));
+        inlay.style.setProperty("--inlay-x", `${column * STEP_X * scale - left}px`);
+        return column;
+      });
+      updateDepth();
     }
 
     /* =========================
@@ -152,9 +181,9 @@ function InteractiveGrid() {
       previousFrame = now;
       ctx.clearRect(0, 0, width, height);
 
-      /* 鼠标延迟跟随: 越小越“粘”, 0.18 比较自然 */
+      /* Keep the highlight close to the pointer, with a softer fading trail. */
       if (active) {
-        const follow = 1 - Math.exp(-elapsed / 90);
+        const follow = 1 - Math.exp(-elapsed / 35);
         mouseX += (targetX - mouseX) * follow;
         mouseY += (targetY - mouseY) * follow;
       }
@@ -165,14 +194,14 @@ function InteractiveGrid() {
       }
 
       /* 六边形网格间距 */
-      const stepX = HEX * 1.5;
-      const stepY = Math.sqrt(3) * HEX;
+      const stepX = STEP_X * scale;
+      const stepY = STEP_Y * scale;
       let column = 0;
 
-      for (let x = -HEX; x < width + HEX; x += stepX, column++) {
-        const offset = ((column % 2) * stepY) / 2;
+      for (let x = -HEX * scale; x < width + HEX; x += stepX, column++) {
+        const offset = latticeY + ((column % 2) * stepY) / 2;
 
-        for (let y = -stepY; y < height + stepY; y += stepY) {
+        for (let y = -stepY; y < height + 2 * stepY; y += stepY) {
           const hexY = y + offset;
           const field = getFieldStrength(x, hexY, now);
 
@@ -181,7 +210,7 @@ function InteractiveGrid() {
             continue;
           }
 
-          drawHexagon(x, hexY, HEX - 1.2);
+          drawHexagon(x, hexY, HEX * scale);
 
           /* 鼠标中心附近：使用 IndieClash 橙色 */
           if (field.orange > 0.025) {
@@ -288,12 +317,7 @@ function InteractiveGrid() {
     /* =========================
        Responsive
     ========================= */
-    const resizeObserver = new ResizeObserver(() => {
-      resizeCanvas();
-      if (!animationFrame) {
-        animationFrame = requestAnimationFrame(draw);
-      }
-    });
+    const resizeObserver = new ResizeObserver(resizeCanvas);
 
     resizeObserver.observe(root);
     resizeCanvas();
@@ -301,7 +325,6 @@ function InteractiveGrid() {
     return () => {
       if (scrollFrame !== null) cancelAnimationFrame(scrollFrame);
       window.removeEventListener("scroll", scheduleDepth);
-      window.removeEventListener("resize", scheduleDepth);
       motion.removeEventListener("change", scheduleDepth);
       if (animationFrame) cancelAnimationFrame(animationFrame);
       window.removeEventListener("pointermove", handlePointerMove);
@@ -325,7 +348,16 @@ function InteractiveGrid() {
 
       {/* 很轻的光影层，让纯白不那么平 */}
       <div className="ambient-light" />
-      <div className="ambient-lattice" />
+      <svg className="ambient-lattice" focusable="false">
+        <pattern id={patternId} width={STEP_X * 2} height={STEP_Y} patternUnits="userSpaceOnUse">
+          <defs>
+            <path id={`${patternId}-edge`} d={`M0 0H50L75 ${STEP_Y / 2}H125L150 0M0 ${STEP_Y}H50L75 ${STEP_Y / 2}M125 ${STEP_Y / 2}L150 ${STEP_Y}`} fill="none" />
+          </defs>
+          <use href={`#${patternId}-edge`} stroke="white" strokeOpacity=".92" strokeWidth="1.4" x=".6" y="1" />
+          <use href={`#${patternId}-edge`} stroke="#897559" strokeOpacity=".18" />
+        </pattern>
+        <rect width="100%" height="100%" fill={`url(#${patternId})`} />
+      </svg>
       {/* Static amber inlays keep their shape before hydration and on touch screens. */}
       {["upper", "upper-deep"].map(position => <svg key={position} className={`ambient-inlay ambient-inlay-${position}`} viewBox="0 0 300 260" fill="none" focusable="false" aria-hidden="true">
         <path className="ambient-cell ambient-cell-wash" d="M75 43.3H125L150 86.6L125 129.9H75L50 86.6Z" />

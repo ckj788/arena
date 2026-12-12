@@ -6,7 +6,7 @@ Data cache intervals and tags live in `lib/server/cachePolicy.ts`.
 
 | Content | Scheduled refresh | Normal invalidation |
 | --- | --- | --- |
-| Discover, product directory, underrated, product details | 1 hour | Catalogue changes; activity tags on the two voted products |
+| Discover, product directory, product details | 1 hour | Catalogue changes; activity tags on the two voted products |
 | Arena snapshot | 5 minutes | Votes and queue/round changes |
 | Champions | 1 hour | Catalogue and queue/round changes |
 | Startup launch directories and its recent products | 1 hour | Catalogue changes |

@@ -23,6 +23,11 @@ const nextConfig: NextConfig = {
         permanent: true,
       })),
       {
+        source: "/underrated",
+        destination: "/products",
+        permanent: true,
+      },
+      {
         source: "/reviews/:slug",
         destination: "/products/:slug",
         permanent: true,

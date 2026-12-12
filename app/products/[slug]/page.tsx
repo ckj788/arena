@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/app/components/NavigationLink";
+import ProductMark from "@/app/components/ProductMark";
 import PublicSiteHeader from "@/app/components/PublicSiteHeader";
 import { notFound, permanentRedirect } from "next/navigation";
 import CopyLink from "@/app/components/CopyLink";
@@ -68,13 +69,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       images: [image],
     },
   };
-}
-
-function ProductLogo({ logo, title, className = "h-14 w-14" }: { logo: string; title: string; className?: string }) {
-  const image = trustedProductImageUrl(logo);
-  if (image) return <img src={image} alt={`${title} logo`} className={`${className} rounded-lg object-contain bg-white`} />;
-  const compactSymbol = logo && logo.length <= 8 && !logo.includes(":") && !logo.includes("/") ? logo : "🚀";
-  return <span className="text-5xl" aria-hidden="true">{compactSymbol}</span>;
 }
 
 export default async function ProductPage({ params }: Props) {
@@ -176,87 +170,43 @@ export default async function ProductPage({ params }: Props) {
   };
 
   return (
-    <div className="min-h-screen bg-[#fafafa] text-zinc-900 antialiased selection:bg-zinc-900 selection:text-white">
+    <div className="catalogue">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-violet-100/40 via-[#fafafa] to-[#fafafa]" />
-
-      <PublicSiteHeader actionHref="/products" actionLabel="All products" />
-
-      <main className="relative mx-auto max-w-5xl px-4 py-10 sm:py-14">
-        <nav aria-label="Breadcrumb" className="mb-8 flex flex-wrap items-center gap-2 font-mono text-xs text-zinc-500">
-          <Link href="/" className="transition hover:text-zinc-950">Indie Clash</Link>
-          <span aria-hidden="true">/</span>
-          <Link href="/products" className="transition hover:text-zinc-950">Products</Link>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page" className="text-zinc-700 font-semibold">{product.title}</span>
+      <PublicSiteHeader activePage="discover" actionHref="/products" actionLabel="All products" />
+      <main className="catalogue-page product-profile">
+        <nav aria-label="Breadcrumb" className="profile-path">
+          <Link href="/">Indie Clash</Link> / <Link href="/products">Products</Link> /
+          <span aria-current="page" className="truncate">{product.title}</span>
         </nav>
-
         <article>
-          <header className="mb-10 overflow-hidden rounded-2xl border border-zinc-200/90 bg-white p-6 shadow-xs sm:p-9">
-            <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-2xs">
-                <ProductLogo logo={product.logo} title={product.title} className="h-16 w-16" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.2em] text-violet-700 font-semibold">Indie product profile</p>
-                <h1 className="text-3xl font-semibold tracking-tight text-zinc-950 sm:text-5xl">{product.title}</h1>
-                {hasDistinctTagline && <p className="mt-4 max-w-3xl text-base leading-7 text-zinc-600 sm:text-lg">{product.tagline}</p>}
-                <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-zinc-500">
-                  <span>Built by <strong className="font-semibold text-zinc-950">{product.makerName}</strong></span>
-                  {validPublishedDate ? <time dateTime={validPublishedDate.toISOString()}>Launched {validPublishedDate.toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" })}</time> : null}
-                </div>
-                <p className="mt-3 text-sm leading-6 text-zinc-600">
-                  Listed on <Link href="/" className="font-semibold text-violet-700 hover:underline">Indie Clash</Link>, a platform for launching and discovering products.
-                </p>
-                {(productCategory || productPricing || product.platforms?.length) ? (
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {productCategory ? <span className="rounded-full border border-violet-200/80 bg-violet-50 px-3 py-1 text-xs text-violet-700 font-medium">{productCategory}</span> : null}
-                    {productPricing ? <span className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs text-zinc-600 font-medium">{productPricing}</span> : null}
-                    {product.platforms?.map((platform) => <span key={platform} className="rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs text-zinc-600 font-medium">{platform}</span>)}
-                  </div>
-                ) : null}
-              </div>
+          <header className="profile-heading">
+            <ProductMark logo={product.logo} title={product.title} size="large" eager />
+            <div className="profile-title">
+              <p className="exhibition-kicker">Indie product profile</p>
+              <h1>{product.title}</h1>
             </div>
-
-            <div className="mt-8 grid grid-cols-2 gap-3 border-t border-zinc-100 pt-6 sm:grid-cols-4">
-              {[
-                ["Arena votes", product.votesCount],
-                ["Matches", matchups.length],
-                ["Wins", wins],
-                ["Critiques", critiques.length],
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4 shadow-2xs">
-                  <span className="block font-mono text-[10px] uppercase tracking-wider text-zinc-500 font-semibold">{label}</span>
-                  <strong className="mt-1 block text-2xl font-bold text-zinc-950">{value}</strong>
-                </div>
-              ))}
+            <div className="profile-intro">
+              {hasDistinctTagline && <p>{product.tagline}</p>}
+              <p className="profile-credit">Listed on <Link href="/" className="catalogue-link">Indie Clash</Link>, a platform for launching and discovering products.</p>
             </div>
-
-            <div className="mt-6 flex flex-wrap gap-3">
+            <div className="profile-actions">
               {productWebsite ? (
-                <a href={productWebsite} target="_blank" rel={productLinkRel(product, "profile-website")} className="rounded-xl bg-[#ffbe18] px-5 py-3 text-sm font-semibold text-zinc-950 shadow-xs transition hover:bg-[#e0a612]">
-                  Visit {product.title} official website ↗
+                <a href={productWebsite} target="_blank" rel={productLinkRel(product, "profile-website")} className="exhibition-button"
+                  aria-label={`Visit ${product.title} official website`}>
+                  Visit website <span aria-hidden="true">↗</span>
                 </a>
               ) : null}
-              {product.makerTwitter ? (
-                <a href={`https://x.com/${product.makerTwitter.replace(/^@/, "")}`} target="_blank" rel="ugc noopener noreferrer" className="rounded-xl border border-zinc-200 bg-white px-5 py-3 text-sm font-semibold text-zinc-700 shadow-2xs transition hover:bg-zinc-50 hover:text-zinc-950">
-                  Follow {product.makerTwitter}
-                </a>
-              ) : null}
-              <a href={`https://x.com/intent/post?text=${encodeURIComponent(`${product.title} on Indie Clash\n\n${canonicalUrl}`)}`} target="_blank" rel="noopener noreferrer" className="rounded-xl border border-zinc-200 bg-white px-5 py-3 text-sm font-semibold text-zinc-700 shadow-2xs transition hover:bg-zinc-50 hover:text-zinc-950">
+              <a href={`https://x.com/intent/post?text=${encodeURIComponent(`${product.title} on Indie Clash\n\n${canonicalUrl}`)}`} target="_blank" rel="noopener noreferrer" className="profile-share">
                 Share profile
               </a>
             </div>
           </header>
 
-          <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_300px]">
-            <div className="space-y-12">
+          <div className="grid gap-9 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="min-w-0 space-y-12">
               <section aria-labelledby="about-heading">
-                <div className="mb-5 border-b border-zinc-200/80 pb-4">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500 font-semibold">Product overview</p>
-                  <h2 id="about-heading" className="mt-1 text-2xl font-semibold text-zinc-950">About {product.title}</h2>
-                </div>
                 <ProductGallery title={product.title} images={(product.screenshots ?? (product.screenshot ? [product.screenshot] : [])).map(trustedProductImageUrl).filter((src): src is string => Boolean(src)).slice(0, 5)} />
+                <h2 id="about-heading" className="mb-3 text-2xl">Product overview</h2>
                 <p className="whitespace-pre-line text-base leading-8 text-zinc-600">
                   {product.description || <><strong>{product.title}</strong> is an independent product created by {product.makerName}. {product.tagline}{validPublishedDate ? ` It was listed on Indie Clash on ${validPublishedDate.toLocaleDateString("en", { year: "numeric", month: "long", day: "numeric" })}.` : ""}</>}
                 </p>
@@ -275,7 +225,7 @@ export default async function ProductPage({ params }: Props) {
                   <h2 id="pricing-heading" className="mt-2 text-xl font-semibold text-zinc-950">{quote.planName}</h2>
                   <p className="mt-3 text-2xl font-semibold tracking-tight text-zinc-950">{productPriceLabel(quote)}</p>
                   <p className="mt-3 text-xs leading-5 text-zinc-500">Price supplied by the maker for this plan. Other plans, taxes, or limits may apply. Check the official page for current terms.</p>
-                  <a href={quote.pricingUrl} target="_blank" rel={productLinkRel(product)} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-violet-700 underline underline-offset-4 hover:text-violet-900">View official pricing <span aria-hidden="true">↗</span></a>
+                  <a href={quote.pricingUrl} target="_blank" rel={productLinkRel(product)} className="mt-5 inline-flex items-center gap-2 text-sm font-semibold catalogue-link underline underline-offset-4 hover:underline">View official pricing <span aria-hidden="true">↗</span></a>
                 </section>
               ) : null}
 
@@ -297,7 +247,7 @@ export default async function ProductPage({ params }: Props) {
                 </section>
               ) : null}
 
-              <section aria-labelledby="critiques-heading">
+              {critiques.length > 0 && <section aria-labelledby="critiques-heading">
                 <div className="mb-5 flex items-end justify-between border-b border-zinc-200/80 pb-4">
                   <div>
                     <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500 font-semibold">Community signal</p>
@@ -305,58 +255,74 @@ export default async function ProductPage({ params }: Props) {
                   </div>
                   <span className="font-mono text-xs text-zinc-500">{critiques.length} entries</span>
                 </div>
-                {critiques.length ? (
-                  <div className="space-y-4">
-                    {critiques.map((critique) => (
-                      <article key={critique.id} className="rounded-2xl border border-zinc-200/80 bg-white shadow-2xs p-5">
-                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-mono font-semibold text-zinc-950">{critique.voter}</span>
-                          <span className={critique.kind === "support" ? "text-emerald-700 font-medium" : "text-amber-700 font-medium"}>
-                            {critique.kind === "support" ? "Why this builder picked it" : "Constructive critique"}
-                          </span>
-                        </div>
-                        <p className="leading-7 text-zinc-600">{critique.body}</p>
-                        {critique.createdAt ? <time dateTime={critique.createdAt} className="mt-3 block text-[11px] text-zinc-400 font-mono">{new Date(critique.createdAt).toLocaleDateString("en")}</time> : null}
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-sm leading-6 text-zinc-500 shadow-2xs">
-                    No public critique has been recorded for this product yet. Feedback appears here after a real arena vote.
-                  </div>
-                )}
-              </section>
+                <div className="space-y-4">
+                  {critiques.map((critique) => (
+                    <article key={critique.id} className="rounded-2xl border border-zinc-200/80 bg-white shadow-2xs p-5">
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-mono font-semibold text-zinc-950">{critique.voter}</span>
+                        <span className={critique.kind === "support" ? "text-emerald-700 font-medium" : "text-amber-700 font-medium"}>
+                          {critique.kind === "support" ? "Why this builder picked it" : "Constructive critique"}
+                        </span>
+                      </div>
+                      <p className="leading-7 text-zinc-600">{critique.body}</p>
+                      {critique.createdAt ? <time dateTime={critique.createdAt} className="mt-3 block text-[11px] text-zinc-400 font-mono">{new Date(critique.createdAt).toLocaleDateString("en")}</time> : null}
+                    </article>
+                  ))}
+                </div>
+              </section>}
 
-              <section aria-labelledby="matches-heading">
+              {matchups.length > 0 && <section aria-labelledby="matches-heading">
                 <div className="mb-5 border-b border-zinc-200/80 pb-4">
                   <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500 font-semibold">Arena history</p>
                   <h2 id="matches-heading" className="mt-1 text-2xl font-semibold text-zinc-950">Matchups</h2>
                 </div>
-                {matchups.length ? (
-                  <div className="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-2xs">
-                    {matchups.map(({ match, opponent }) => {
-                      const productVotes = match.productAId === product.id ? match.votesA : match.votesB;
-                      const opponentVotes = match.productAId === product.id ? match.votesB : match.votesA;
-                      return (
-                        <Link key={match.id} href={`/versus/${matchSlug(match)}`} className="flex items-center justify-between gap-4 p-5 transition hover:bg-zinc-50">
-                          <div>
-                            <span className="text-sm text-zinc-500">Round {match.roundNumber}</span>
-                            <p className="mt-1 font-semibold text-zinc-950">{product.title} vs {opponent.title}</p>
-                          </div>
-                          <span className="shrink-0 font-mono text-sm text-zinc-600 font-medium">{productVotes}–{opponentVotes} →</span>
-                        </Link>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <p className="rounded-2xl border border-dashed border-zinc-300 bg-white p-8 text-sm text-zinc-500 shadow-2xs">This product has not entered a recorded matchup yet.</p>
-                )}
-              </section>
+                <div className="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200/80 bg-white shadow-2xs">
+                  {matchups.map(({ match, opponent }) => {
+                    const productVotes = match.productAId === product.id ? match.votesA : match.votesB;
+                    const opponentVotes = match.productAId === product.id ? match.votesB : match.votesA;
+                    return (
+                      <Link key={match.id} href={`/versus/${matchSlug(match)}`} className="flex items-center justify-between gap-4 p-5 transition hover:bg-zinc-50">
+                        <div>
+                          <span className="text-sm text-zinc-500">Round {match.roundNumber}</span>
+                          <p className="mt-1 font-semibold text-zinc-950">{product.title} vs {opponent.title}</p>
+                        </div>
+                        <span className="shrink-0 font-mono text-sm text-zinc-600 font-medium">{productVotes}–{opponentVotes} →</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>}
             </div>
 
-            <aside className="space-y-6">
-              <section className="rounded-2xl border border-zinc-200/80 bg-white shadow-2xs p-5">
-                <h2 className="text-lg font-semibold text-zinc-950">Shareable launch badge</h2>
+            <aside className="min-w-0 space-y-4">
+              <section className="profile-facts">
+                <h2>Launch details</h2>
+                <dl>
+                  <div><dt>Built by</dt><dd>{product.makerName}</dd></div>
+                  {validPublishedDate && <div><dt>Launched</dt><dd><time dateTime={validPublishedDate.toISOString()}>{validPublishedDate.toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })}</time></dd></div>}
+                  {productCategory && <div><dt>Category</dt><dd>{productCategory}</dd></div>}
+                  {productPricing && <div><dt>Pricing</dt><dd>{productPricing}</dd></div>}
+                  {!!product.platforms?.length && <div><dt>Platforms</dt><dd>{product.platforms.join(", ")}</dd></div>}
+                </dl>
+                {product.makerTwitter && (
+                  <a href={`https://x.com/${product.makerTwitter.replace(/^@/, "")}`} target="_blank" rel="ugc noopener noreferrer" className="catalogue-link">
+                    Follow {product.makerTwitter} ↗
+                  </a>
+                )}
+              </section>
+              {(matchups.length > 0 || critiques.length > 0 || product.votesCount > 0) && (
+                <section className="profile-facts">
+                  <h2>Arena record</h2>
+                  <dl>
+                    <div><dt>Arena votes</dt><dd>{product.votesCount}</dd></div>
+                    <div><dt>Matches</dt><dd>{matchups.length}</dd></div>
+                    <div><dt>Wins</dt><dd>{wins}</dd></div>
+                    <div><dt>Critiques</dt><dd>{critiques.length}</dd></div>
+                  </dl>
+                </section>
+              )}
+              <details className="profile-facts profile-badge">
+                <summary>Shareable launch badge</summary>
                 <p className="mt-2 text-xs leading-5 text-zinc-500">Optionally link visitors to this public profile from your site or README.</p>
                 <a href={canonicalUrl} className="mt-5 inline-block">
                   <img src="https://img.shields.io/badge/Featured_on-Indie_Clash-ffbe18?style=flat-square" alt="Featured on Indie Clash" />
@@ -371,7 +337,7 @@ export default async function ProductPage({ params }: Props) {
                     <textarea aria-label="Copy launch badge Markdown" readOnly value={`[![Featured on Indie Clash](https://img.shields.io/badge/Featured_on-Indie_Clash-ffbe18?style=flat-square)](${canonicalUrl})`} className="h-20 w-full rounded-xl border border-zinc-200 bg-zinc-50 p-2.5 font-mono text-[10px] leading-normal text-zinc-700 focus:outline-none" />
                   </div>
                 </div>
-              </section>
+              </details>
             </aside>
           </div>
 
@@ -382,21 +348,19 @@ export default async function ProductPage({ params }: Props) {
               <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {relatedProducts.map((related) => (
                   <Link key={related.id} href={`/products/${encodeURIComponent(related.id)}`} className="rounded-2xl border border-zinc-200/80 bg-white shadow-2xs p-5 transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-xs">
-                    <div className="mb-4 flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-50">
-                      <ProductLogo logo={related.logo} title={related.title} className="h-8 w-8" />
-                    </div>
-                    <h3 className="font-semibold text-zinc-950">{related.title}</h3>
+                    <ProductMark logo={related.logo} title={related.title} size="small" />
+                    <h3 className="mt-3 font-semibold text-zinc-950">{related.title}</h3>
                     <p className="mt-2 line-clamp-2 text-sm leading-6 text-zinc-600">{related.tagline}</p>
                   </Link>
                 ))}
               </div>
-              <Link href="/products" className="mt-4 inline-block text-sm font-medium text-violet-700 hover:underline">Browse all product launches →</Link>
+              <Link href="/products" className="mt-4 inline-block text-sm font-medium catalogue-link hover:underline">Browse all product launches →</Link>
             </section>
           ) : null}
 
           <section className="mt-16 border-t border-zinc-200/80 pt-10" aria-labelledby="faq-heading">
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500 font-semibold">Product questions</p>
-            <h2 id="faq-heading" className="mt-1 text-2xl font-semibold text-zinc-950">Frequently asked questions about {product.title}</h2>
+            <h2 id="faq-heading" className="mt-1 text-2xl font-semibold text-zinc-950">Frequently asked questions</h2>
             <div className="mt-6 divide-y divide-zinc-100 rounded-2xl border border-zinc-200/80 bg-white shadow-2xs px-5">
               {faqEntries.map((entry) => (
                 <article key={entry.question} className="py-5">
@@ -407,11 +371,11 @@ export default async function ProductPage({ params }: Props) {
             </div>
           </section>
 
-          <section className="mt-16 flex flex-col items-start justify-between gap-6 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-8 sm:flex-row sm:items-center shadow-xs">
+          <section className="mt-16 flex flex-col items-start justify-between gap-6 rounded-2xl border border-[#e4d4b8] bg-[#faf4e7] p-8 sm:flex-row sm:items-center shadow-xs">
             <div>
               <h2 className="text-2xl font-semibold text-zinc-950">Launch your product on Indie Clash</h2>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">Publish a free product profile in the discovery directory. You can also enter the Arena for feedback from other makers.</p>
-              <Link href="/resources/how-to-launch-a-product" className="mt-3 inline-block text-sm font-medium text-violet-700 hover:underline">Read the product launch guide →</Link>
+              <Link href="/resources/how-to-launch-a-product" className="mt-3 inline-block text-sm font-medium catalogue-link hover:underline">Read the product launch guide →</Link>
             </div>
             <Link href="/submit" className="shrink-0 rounded-xl bg-zinc-900 px-6 py-3 text-sm font-semibold text-white hover:bg-zinc-800 transition shadow-xs">Submit a product</Link>
           </section>

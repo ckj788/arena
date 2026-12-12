@@ -46,9 +46,11 @@ export default function InteractiveClashSculpture({ children }: { children: Reac
       const settled = Math.abs(pitchOffset - targetPitchOffset) + Math.abs(yawOffset - targetYawOffset) < .0001;
       if (settled) { pitchOffset = targetPitchOffset; yawOffset = targetYawOffset; }
       const breath = motion.matches ? 0 : Math.sin(elapsed * .72);
+      const pitch = -.04 + breath * .016 + pitchOffset;
+      const yaw = -.18 + elapsed * .18 + yawOffset;
       renderer!.draw(
-        -.04 + breath * .016 + pitchOffset,
-        -.18 + elapsed * .18 + yawOffset,
+        pitch,
+        yaw,
         breath * .008,
         elapsed,
         motion.matches ? 0 : 1,
@@ -81,7 +83,7 @@ export default function InteractiveClashSculpture({ children }: { children: Reac
       wake();
     }
     function move(event: PointerEvent) {
-      if (!dragging || event.pointerId !== pointerId) return;
+      if (!dragging || event.pointerId !== pointerId || !width) return;
       targetYawOffset += (event.clientX - pointerX) * fullTurn / width;
       targetPitchOffset -= (event.clientY - pointerY) * fullTurn / width;
       pointerX = event.clientX;

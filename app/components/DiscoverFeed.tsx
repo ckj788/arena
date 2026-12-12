@@ -4,13 +4,12 @@ import Link from "@/app/components/NavigationLink";
 import { publicHttpUrl } from "@/lib/site";
 import { productLinkRel } from "@/lib/productSafety";
 import { feedCategoryLabel } from "@/lib/productTaxonomy";
+import ProductMark from "./ProductMark";
 import FairDiscoverySection from "./FairDiscoverySection";
 interface Props {
   visibleProducts: Product[];
   bracket: Bracket | null;
   activeMatch: Match | null;
-  renderLogo: (logo: string, className?: string) => React.ReactNode;
-  renderDiscoveryFeedBadge: (product: Product) => React.ReactNode;
   synthClick: (frequency?: number, type?: OscillatorType, duration?: number) => void;
   handleDiscoveryAdvance: () => void;
 }
@@ -19,8 +18,6 @@ export default function DiscoverFeed({
   visibleProducts,
   bracket,
   activeMatch,
-  renderLogo,
-  renderDiscoveryFeedBadge,
   synthClick,
   handleDiscoveryAdvance
 }: Props) {
@@ -42,7 +39,7 @@ export default function DiscoverFeed({
             <h2 className="exhibition-section-title">Latest launches</h2>
             <span className="px-2.5 py-0.5 text-xs font-mono font-semibold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full flex items-center gap-1.5 shrink-0" style={{ transform: "translateZ(0)" }}>
               <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
-              Newest 50 · Rolling
+              <span className="max-sm:hidden">Newest 50 · Rolling</span><span className="sm:hidden">Rolling</span>
             </span>
           </div>
           <p className="text-sm text-zinc-500 pl-4">
@@ -74,7 +71,7 @@ export default function DiscoverFeed({
       >
         {showcaseProducts.length === 0 ? (
           <div className="absolute inset-0 flex items-center justify-center text-zinc-400 font-mono text-xs">
-            [ No waitlist submissions enqueued in waiting room. ]
+            No launches to show yet.
           </div>
         ) : (
           <div
@@ -105,17 +102,20 @@ export default function DiscoverFeed({
                   <div className="flex items-center gap-4 min-w-0 flex-1">
                     <Link
                       href={`/products/${encodeURIComponent(item.id)}`}
+                      prefetch={false}
+                      aria-label={`View ${item.title}`}
                       className="shrink-0 transition-transform duration-150 group-hover:scale-[1.03]"
                       onClick={() => synthClick(320, "sine", 0.04)}
                     >
-                      {renderDiscoveryFeedBadge(item)}
+                      <ProductMark title={item.title} logo={item.logo} />
                     </Link>
 
                     <div className="min-w-0 flex-1 text-left">
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           href={`/products/${encodeURIComponent(item.id)}`}
-                          className="font-bold text-zinc-950 text-sm sm:text-base hover:underline hover:text-orange-600 transition-colors cursor-pointer truncate max-w-[200px] sm:max-w-xs"
+                          prefetch={false}
+                          className="font-bold text-zinc-950 text-sm sm:text-base hover:underline hover:text-[#89591e] transition-colors cursor-pointer truncate max-w-full sm:max-w-xs"
                           onClick={() => synthClick(320, "sine", 0.04)}
                         >
                           {item.title}
@@ -126,7 +126,7 @@ export default function DiscoverFeed({
                             href={`https://x.com/${item.makerTwitter ? item.makerTwitter.replace(/^@/, "") : ""}`}
                             target="_blank"
                             rel="ugc noopener noreferrer"
-                            className="text-xs font-mono text-zinc-400 hover:text-zinc-700 hover:underline transition-colors shrink-0"
+                            className="text-xs font-mono text-zinc-400 hover:text-zinc-700 hover:underline transition-colors max-w-full truncate"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {makerHandle}
@@ -134,7 +134,7 @@ export default function DiscoverFeed({
                         ) : null}
 
                         {isQueued && (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium tracking-wide uppercase bg-violet-50 text-violet-700 border border-violet-200/70 shrink-0">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-medium tracking-wide uppercase bg-[#faf3e7] text-[#89591e] border border-[#dfcfb4]/70 shrink-0">
                             queued
                           </span>
                         )}
@@ -169,6 +169,7 @@ export default function DiscoverFeed({
                     ) : (
                       <Link
                         href={`/products/${encodeURIComponent(item.id)}`}
+                        prefetch={false}
                         className="w-9 h-9 rounded-full border border-zinc-200/80 bg-white hover:bg-zinc-100 hover:border-zinc-300 text-zinc-500 hover:text-zinc-900 shadow-2xs flex items-center justify-center transition-all duration-150 shrink-0"
                         aria-label={`View ${item.title}`}
                         title={`View ${item.title}`}
@@ -190,15 +191,14 @@ export default function DiscoverFeed({
 
     <FairDiscoverySection
       products={visibleProducts}
-      renderLogo={renderLogo}
       onAdvance={handleDiscoveryAdvance}
     />
 
     <section id="arena-preview" aria-labelledby="arena-preview-title" className="border-t border-zinc-200/80 py-10 md:py-14">
       <div data-home-reveal="arena-preview" className="exhibition-arena-preview glass-panel flex flex-col gap-6 border p-6 sm:p-8 md:flex-row md:items-center md:justify-between">
         <div className="max-w-xl">
-          <p className="mb-3 flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-violet-700">
-            <span className={`h-1.5 w-1.5 rounded-full ${bracket?.status === "active" ? "bg-emerald-500" : "bg-violet-600"}`} />
+          <p className="mb-3 flex items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[#89591e]">
+            <span className={`h-1.5 w-1.5 rounded-full ${bracket?.status === "active" ? "bg-emerald-500" : "bg-[#ae7735]"}`} />
             {bracket?.status === "active" ? "Live in the Arena" : "The Arena"}
           </p>
           <h2 id="arena-preview-title" className="text-xl font-semibold tracking-tight text-zinc-950 sm:text-2xl">
@@ -208,7 +208,7 @@ export default function DiscoverFeed({
           </h2>
           <p className="mt-2 text-sm leading-6 text-zinc-600">Meet the makers, compare their products, and help them improve.</p>
         </div>
-        <Link href="/arena" prefetch className="inline-flex min-h-11 shrink-0 items-center justify-center gap-3 self-start rounded-lg border border-violet-200 bg-violet-50/80 px-5 text-sm font-semibold text-violet-700 shadow-2xs transition hover:border-violet-300 hover:bg-violet-100 md:self-center">
+        <Link href="/arena" prefetch className="inline-flex min-h-11 shrink-0 items-center justify-center gap-3 self-start rounded-lg border border-[#dfcfb4] bg-[#faf3e7]/80 px-5 text-sm font-semibold text-[#89591e] shadow-2xs transition hover:border-[#bc985d] hover:bg-[#f6e8cf] md:self-center">
           Explore the Arena <span aria-hidden="true">→</span>
         </Link>
       </div>

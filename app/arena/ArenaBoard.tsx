@@ -7,6 +7,9 @@ import { formatToHMS } from "@/lib/timeHelpers";
 import ClashSculpture from "@/app/components/ClashSculpture";
 import DailyArenaRunCountdown from "@/app/components/DailyArenaRunCountdown";
 interface Props {
+  signedIn: boolean;
+  onOpenDashboard: () => void;
+  onSubmitProduct: () => void;
   bracket: Bracket | null;
   activeMatch: Match | null;
   currentRoundMatches: Match[];
@@ -29,6 +32,9 @@ interface Props {
 }
 
 export default function ArenaBoard({
+  signedIn,
+  onOpenDashboard,
+  onSubmitProduct,
   bracket,
   activeMatch,
   currentRoundMatches,
@@ -56,12 +62,12 @@ export default function ArenaBoard({
         <div>
           <p className="exhibition-kicker mb-5">The independent arena</p>
           <h1 className="text-zinc-950">
-            ARENA · PRODUCT BATTLES
+            Arena <em>product battles.</em>
           </h1>
           <p className="text-sm text-zinc-600 mt-3">
             Two products. Honest feedback. Your vote.
           </p>
-          <Link href="/champions#how-it-works-section" className="mt-4 inline-flex min-h-8 items-center gap-2 text-xs font-medium text-violet-700 hover:text-violet-900">How it works <span aria-hidden="true">↗</span></Link>
+          <Link href="/champions#how-it-works-section" className="mt-4 inline-flex min-h-8 items-center gap-2 text-xs font-medium text-[#89591e] hover:underline">How it works <span aria-hidden="true">↗</span></Link>
         </div>
         {bracket && bracket.status === "active" && (
           <div className="flex shrink-0">
@@ -76,21 +82,21 @@ export default function ArenaBoard({
 
       {/* Arena Queue Status Bar */}
       <div data-home-reveal="arena-status" data-route-enter="up" style={{ "--route-delay": "70ms" } as React.CSSProperties} className="mb-8 bg-white border border-zinc-200/80 shadow-xs rounded-xl px-5 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center flex-wrap gap-2 sm:gap-4">
           <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">
             {bracket && activeBracketSize < 16 ? "Adaptive Run" : <>Season <span className="text-zinc-950 font-bold">{currentSeasonStr}</span></>}
           </span>
           {bracket ? (
             <>
               <span className="text-zinc-300">|</span>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-violet-700 font-semibold">{getArenaFormatName(activeBracketSize)}</span>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#89591e] font-semibold">{getArenaFormatName(activeBracketSize)}</span>
             </>
           ) : null}
           <span className="text-zinc-300">|</span>
           {bracket && (bracket.status === "active" || bracket.status === "preparing") ? (
             <span className="text-[10px] font-mono text-amber-700 bg-amber-50 border border-amber-200/80 px-2 py-0.5 rounded uppercase tracking-wider flex items-center gap-1.5 font-semibold">
               <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse inline-block" />
-              LIVE
+              {bracket.status === "preparing" ? "Preparing" : "Live"}
             </span>
           ) : (
             <span className="text-[10px] font-mono text-zinc-600 uppercase tracking-wider flex items-center gap-1.5">
@@ -105,7 +111,7 @@ export default function ArenaBoard({
             {!bracket && queuedProducts.length >= 16 ? (
               <> <span className="text-zinc-300">|</span> <span className="font-bold text-emerald-700">Locking championship</span></>
             ) : !bracket && fallbackBracketSize ? (
-              <> <span className="text-zinc-300">|</span> Daily auto-run: <span className="font-bold text-violet-700">{fallbackBracketSize} players</span> <span className="font-bold text-zinc-700"><DailyArenaRunCountdown /></span></>
+              <> <span className="text-zinc-300">|</span> Daily auto-run: <span className="font-bold text-[#89591e]">{fallbackBracketSize} players</span> <span className="font-bold text-zinc-700"><DailyArenaRunCountdown /></span></>
             ) : !bracket ? (
               <> <span className="text-zinc-300">|</span> Daily minimum: <span className="font-bold text-zinc-700">2 players</span></>
             ) : (
@@ -118,12 +124,12 @@ export default function ArenaBoard({
               </>
             )}
           </span>
-          <div className="w-20 h-1.5 bg-zinc-100 border border-zinc-200/60 rounded-full overflow-hidden shrink-0">
+          <div className="hidden sm:block w-20 h-1.5 bg-zinc-100 border border-zinc-200/60 rounded-full overflow-hidden shrink-0">
             <div
               className="h-full rounded-full transition-all duration-500 ease-out"
               style={{
                 width: `${Math.min((queuedProducts.length / (bracket ? 16 : rosterTarget)) * 100, 100)}%`,
-                backgroundColor: queuedProducts.length >= (bracket ? 16 : rosterTarget) ? '#059669' : '#7c3aed'
+                backgroundColor: queuedProducts.length >= (bracket ? 16 : rosterTarget) ? '#059669' : '#ad793b'
               }}
             />
           </div>
@@ -442,104 +448,54 @@ export default function ArenaBoard({
 
         </div>
       ) : (
-        /* ========================================================
-            WAITLIST QUEUE PREPARING SCREEN
-           ======================================================== */
-        <div data-home-reveal="arena-queue" data-route-enter="up" style={{ "--route-delay": "140ms" } as React.CSSProperties} className="bg-white border border-zinc-200/90 shadow-sm p-8 sm:p-12 text-zinc-950 text-center max-w-2xl mx-auto rounded-2xl">
-
-          {/* Sleek countdown timer pill */}
-          {lineupProducts.length >= 16 && (
-            <div className="flex justify-center mb-6">
-              <span className="bg-zinc-50 border border-zinc-200/90 px-3.5 py-1.5 rounded-lg text-[10px] font-mono uppercase tracking-wider text-zinc-600 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse inline-block" />
-                Cycle Closes: <span className="text-zinc-950 font-semibold">{formatToHMS(countdownToMidnightMs)}</span>
-              </span>
-            </div>
-          )}
-
-          <div className="inline-block relative w-36 h-36 mb-6">
-            <svg className="w-full h-full transform -rotate-90">
-              <circle
-                cx="72"
-                cy="72"
-                r="62"
-                stroke="#f4f4f5"
-                strokeWidth="6"
-                fill="transparent"
-              />
-              <circle
-                cx="72"
-                cy="72"
-                r="62"
-                stroke="#18181b"
-                strokeWidth="6"
-                fill="transparent"
-                strokeDasharray={390}
-                strokeDashoffset={390 - (390 * Math.min(lineupProducts.length, rosterTarget)) / rosterTarget}
-                className="transition-all duration-1000 ease-out"
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col justify-center items-center">
-              {bracket?.status === "preparing" ? (
-                <>
-                  <span className="text-xl font-bold text-zinc-950 font-mono tracking-tight">{formatToHMS(countdownToMidnightMs)}</span>
-                  <span className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider mt-1">Starts In</span>
-                </>
-              ) : (
-                <>
-                  <span className="text-2xl font-bold text-zinc-950">{Math.min(lineupProducts.length, rosterTarget)} / {rosterTarget}</span>
-                  <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider mt-1">Ready</span>
-                </>
-              )}
+        <div data-home-reveal="arena-queue" data-route-enter="up" style={{ "--route-delay": "140ms" } as React.CSSProperties} className="arena-waiting">
+          <div className="arena-invitation">
+            <p className="exhibition-kicker">{bracket?.status === "preparing" ? "Roster confirmed" : "Next matchup"}</p>
+            <h2>{bracket?.status === "preparing"
+              ? `${getArenaFormatName(activeBracketSize)} ready`
+              : lineupProducts.length === 0 ? "Be first in the Arena." : lineupProducts.length === 1 ? "One more product to start." : "The lineup is taking shape."}</h2>
+            <p>{bracket?.status === "preparing"
+              ? "Voting opens at midnight in New York. Explore the lineup before you vote."
+              : signedIn ? "Choose a product in your Dashboard and select Join Arena. Each voter gives feedback to both makers."
+              : "Submit your product, then select Join Arena in your Dashboard. Each voter gives feedback to both makers."}</p>
+            <div className="arena-waiting-actions">
+              {signedIn
+                ? <button type="button" className="exhibition-button" onClick={onOpenDashboard}>Open Dashboard <span aria-hidden="true">→</span></button>
+                : <button type="button" className="exhibition-button" onClick={onSubmitProduct}>Submit a product <span aria-hidden="true">↗</span></button>}
+              <Link href="/champions" className="exhibition-text-link">See champions →</Link>
             </div>
           </div>
-
-          <h2 className="text-lg sm:text-xl font-sans font-semibold tracking-tight uppercase mb-3 text-zinc-950">
-            {bracket?.status === "preparing" ? `${getArenaFormatName(activeBracketSize)} Ready` : "Assembling Next Arena"}
-          </h2>
-          <p className="text-xs text-zinc-600 max-w-md mx-auto leading-relaxed">
-            Sixteen products lock a Championship roster immediately, with voting opening at the next New York midnight. The daily cutoff also starts the largest ready 8, 4, or 2-product run automatically.
-          </p>
-          <p className="mt-3 text-[9px] font-mono uppercase tracking-wider text-zinc-500">
-            Tie rule: the higher verified vote total wins, and every vote contains two critiques. A tied count advances the earlier submission; exact timestamp ties use a stable product-ID decision. Zero-vote matches still advance.
-          </p>
-
-          {/* Roster Slots Grid (Street Fighter style character select) */}
-          <div className="mt-8 pt-6 border-t border-zinc-200/80 max-w-md mx-auto">
-            <span className="block text-[10px] font-mono text-zinc-500 uppercase tracking-wider mb-4 font-semibold">
-              Roster Lineup ({Math.min(lineupProducts.length, rosterTarget)} / {rosterTarget})
-            </span>
-            <div className={`grid gap-2.5 justify-center ${rosterTarget >= 8 ? "grid-cols-[repeat(4,2.75rem)] sm:grid-cols-[repeat(8,2.75rem)]" : rosterTarget === 4 ? "grid-cols-[repeat(4,2.75rem)]" : "grid-cols-[repeat(2,2.75rem)]"}`}>
-              {Array.from({ length: rosterTarget }).map((_, idx) => {
-                const prod = lineupProducts[idx];
-                if (prod) {
-                  return (
-                    <button
-                      key={idx}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        synthClick(300, "sine", 0.05);
-                        setActiveCardProduct(prod);
-                      }}
-                      className="w-11 h-11 rounded-xl flex items-center justify-center text-lg select-none border transition-all duration-300 bg-white border-zinc-200/90 text-zinc-900 shadow-2xs hover:scale-105 cursor-pointer hover:border-violet-400 hover:shadow-xs"
-                      title={prod.title}
-                    >
+          <div className="arena-lineup">
+            {bracket?.status === "preparing" && (
+              <p className="arena-countdown">Voting starts in <strong>{formatToHMS(countdownToMidnightMs)}</strong></p>
+            )}
+            {lineupProducts.length ? (
+              <>
+                <p className="arena-caption">Roster lineup · {Math.min(lineupProducts.length, rosterTarget)} / {rosterTarget}</p>
+                <div className="arena-entrants">
+                  {lineupProducts.slice(0, rosterTarget).map(prod => (
+                    <button key={prod.id} type="button" title={prod.title} aria-label={`View ${prod.title}`}
+                      onClick={() => { synthClick(300, "sine", 0.05); setActiveCardProduct(prod); }}>
                       {renderLogo(prod.logo, "w-7 h-7 object-contain")}
                     </button>
-                  );
-                }
-                return (
-                  <div
-                    key={idx}
-                    className="w-11 h-11 rounded-xl flex items-center justify-center text-lg select-none border transition-all duration-300 bg-zinc-50 border-dashed border-zinc-200 text-zinc-400"
-                    title="Empty Slot"
-                  >
-                    <span className="text-[10px] font-mono font-light opacity-50">?</span>
-                  </div>
-                );
-              })}
-            </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="arena-pair" aria-hidden="true">
+                  <span>01</span><i>vs</i><span>02</span>
+                </div>
+                <p className="arena-caption">Two products start a match</p>
+              </>
+            )}
+            {!bracket && <p>Entries are paired at midnight in New York.</p>}
           </div>
+          <details className="arena-rules">
+            <summary>How lineups and ties work</summary>
+            <p>Sixteen products lock a Championship roster immediately. At midnight in New York, voting opens for the largest ready group of 16, 8, 4, or 2 products.</p>
+            <p>The higher verified vote count wins. Ties, including matches with no votes, go to the earlier submission. If timestamps match, the product ID breaks the tie.</p>
+          </details>
         </div>
       )}
     </section>

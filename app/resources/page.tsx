@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "@/app/components/NavigationLink";
 import PublicSiteHeader from "@/app/components/PublicSiteHeader";
-import InteractiveGrid from "@/app/components/InteractiveGrid";
 import { RESOURCE_PATH, LAUNCH_RESOURCES } from "@/lib/launchResources";
 import { absoluteUrl, serializeJsonLd } from "@/lib/site";
-import { RESOURCE_GUIDES } from "@/lib/resourceGuides";
+import { GUIDE_TOPICS, RESOURCE_GUIDES } from "@/lib/resourceGuides";
+import GuidePrint from "./GuidePrint";
+import styles from "./library.module.css";
 
 const title = "Launch Resources for Indie Makers";
-const description = "Learn how to launch a product, compare startup listing sites, find beta testers and choose practical tools for solopreneurs. Guides for independent makers.";
+const description = "Plan your product launch with Indie Clash guides, announcement templates, a launch page SEO checklist and a comparison of startup directories.";
 export const metadata: Metadata = {
   title,
   description,
@@ -16,49 +17,85 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title, description, images: ["/og-image.png"] },
 };
 
+const shortcuts = [
+  ["Tagline formulas", "how-to-write-a-product-tagline#tagline-formulas", "M4 8V5h16v3M12 5v14M9 19h6"],
+  ["Beta tester invitation", "find-beta-testers#invite-template", "M5 5h14q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 7l9 7 9-7"],
+  ["Launch announcement", "product-launch-announcement#community-post", "M8 15H6a3 3 0 0 1 0-6h2l10-5v16ZM8 9v6l2 5H7l-2-5m16-5v4"],
+  ["First-week review", "product-launch-retrospective#review-template", "M4 4v16h17M8 15v-4m5 4V6m5 9V9"],
+];
+
+function Arrow({ direction = "right" }: { direction?: "right" | "up" | "down" }) {
+  return <svg className={styles.arrow} aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
+    <path transform={`rotate(${direction === "down" ? 90 : direction === "up" ? -45 : 0} 12 12)`} d="M4 12h16m-7-7 7 7-7 7" />
+  </svg>;
+}
+
 export default function ResourcesPage() {
-  return <div className="arena-app relative min-h-screen overflow-x-hidden bg-[#fafafa] text-zinc-950 antialiased selection:bg-zinc-900 selection:text-white">
-    <InteractiveGrid />
+  return <div className="arena-app catalogue">
     <PublicSiteHeader activePage="resources" />
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd({ "@context": "https://schema.org", "@type": "CollectionPage", name: title, description, url: absoluteUrl("/resources"), hasPart: [
-      { "@type": "WebPage", name: "Startup launch directories", url: absoluteUrl(RESOURCE_PATH) },
-      ...RESOURCE_GUIDES.map(guide => ({ "@type": "Article", headline: guide.title, url: absoluteUrl(`/resources/${guide.slug}`) })),
-    ] }) }} />
-    <main className="relative z-10 mx-auto max-w-6xl px-5 py-14 sm:py-20">
-      <p className="exhibition-kicker">Resources for makers</p>
-      <h1 className="mt-4 max-w-3xl text-4xl font-semibold tracking-tight sm:text-6xl">Give your launch a better starting point.</h1>
-      <p className="mt-6 max-w-2xl text-lg leading-8 text-zinc-600">Find the right places to share your work. Show what it does. Start conversations with people who might actually use it.</p>
-      <Link href={RESOURCE_PATH} className="exhibition-resource-feature mt-12 block border p-8 transition hover:border-amber-400 sm:p-10">
-        <span className="text-xs font-medium uppercase tracking-wider text-brand-gold">The launch directory · {LAUNCH_RESOURCES.length} platforms</span>
-        <h2 className="mt-4 text-3xl font-semibold tracking-tight">Where to launch your startup</h2>
-        <p className="mt-4 max-w-2xl leading-7 text-zinc-600">Compare submission costs, launch timing and audience fit. Includes free options, Product Hunt alternatives and links to each platform’s official rules.</p>
-        <span className="mt-6 inline-block font-semibold">Explore launch platforms →</span>
-      </Link>
-      <section className="mt-12" aria-labelledby="practical-guides">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-zinc-200 pb-5">
-          <div><p className="exhibition-kicker">From preparation to feedback</p><h2 id="practical-guides" className="mt-3 text-2xl font-semibold">Practical guides for your next product launch</h2></div>
-          <span className="text-xs text-zinc-500">Written by Indie Clash · No affiliate links</span>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd({
+      "@context": "https://schema.org", "@type": "CollectionPage", name: title, description, url: absoluteUrl("/resources"),
+      hasPart: [
+        { "@type": "WebPage", name: "Startup launch directories", url: absoluteUrl(RESOURCE_PATH) },
+        ...RESOURCE_GUIDES.map(guide => ({
+          "@type": "Article", headline: guide.title, url: absoluteUrl(`/resources/${guide.slug}`),
+          "@id": absoluteUrl(`/resources/${guide.slug}#article`),
+        })),
+      ],
+    }) }} />
+    <main className={`catalogue-page ${styles.library}`}>
+      <header className="catalogue-heading">
+        <div>
+          <nav className="exhibition-kicker" aria-label="Breadcrumb"><Link href="/">Indie Clash</Link> / <span aria-current="page">Resources</span></nav>
+          <h1>Product launch <em>resources.</em></h1>
+          <p>Practical guides and templates for indie makers, from a first draft to a first-week review.</p>
         </div>
-        <div className="mt-6 grid gap-5 md:grid-cols-3">
-          {RESOURCE_GUIDES.map(guide => <Link key={guide.slug} href={`/resources/${guide.slug}`} className="exhibition-resource-card flex flex-col border p-6 transition hover:border-amber-400">
-            <p className="text-xs font-medium uppercase tracking-wider text-brand-gold">{guide.category}</p>
-            <h3 className="mt-4 text-xl font-semibold leading-snug tracking-tight">{guide.title}</h3>
-            <p className="mt-4 flex-1 text-sm leading-7 text-zinc-600">{guide.description}</p>
-            <span className="mt-6 text-sm font-semibold">Read the guide →</span>
+        <a href="#guides" className={styles.jump}>Browse all {RESOURCE_GUIDES.length} guides <Arrow direction="down" /></a>
+      </header>
+      <div className={styles.featureRow}>
+        <Link href={RESOURCE_PATH} className={styles.feature}>
+          <span className="exhibition-kicker">Directory · {LAUNCH_RESOURCES.length} platforms</span>
+          <h2>Where to launch your startup</h2>
+          <p>Compare free and paid launch platforms by audience, submission requirements and waiting time.</p>
+          <span className={styles.action}>Compare launch platforms <Arrow /></span>
+        </Link>
+        <nav aria-label="Launch templates" className={styles.templates}>
+          <h2>Ready-to-use templates</h2>
+          {shortcuts.map(([name, path, icon]) => <Link prefetch={false} key={path} href={`/resources/${path}`}>
+            <svg className={styles.icon} aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={icon} /></svg>
+            {name}<Arrow direction="up" />
           </Link>)}
+        </nav>
+      </div>
+      <section id="guides" aria-labelledby="practical-guides" className={styles.index}>
+        <div className={styles.indexTop}>
+          <h2 id="practical-guides">Launch guides</h2>
+          <nav aria-label="Guide topics">
+            {GUIDE_TOPICS.map(topic => <a key={topic.id} href={`#${topic.id}`}>{topic.title}</a>)}
+          </nav>
         </div>
+        {GUIDE_TOPICS.map((topic, i) => <section key={topic.id} id={topic.id} className={styles.chapter} aria-labelledby={`heading-${topic.id}`}>
+          <div className={styles.chapterHeading}>
+            <h3 id={`heading-${topic.id}`}><span>0{i + 1}</span> {topic.title}</h3>
+            <p>{topic.summary}</p>
+          </div>
+          <div className={styles.cards}>
+            {RESOURCE_GUIDES.filter(guide => guide.topic === topic.id).map(guide => <Link key={guide.slug} prefetch={false} href={`/resources/${guide.slug}`}>
+              <GuidePrint slug={guide.slug} />
+              <div>
+                <span className={styles.category}>{guide.category}<Arrow direction="up" /></span>
+                <h4>{guide.title}</h4>
+                <p>{guide.description}</p>
+              </div>
+            </Link>)}
+          </div>
+        </section>)}
       </section>
-      <section className="mt-16" aria-labelledby="launch-preparation">
-        <h2 id="launch-preparation" className="text-2xl font-semibold">Before you submit anywhere</h2>
-        <div className="mt-6 grid gap-5 md:grid-cols-3">
-          {[
-            ["01", "Make it understandable", "Explain who the product helps, what they can do with it, and one concrete use case. Use a screenshot of the working product rather than only a logo."],
-            ["02", "Match the audience", "Choose two or three relevant communities. Read their rules and tailor your introduction. A beta signup page and a working developer tool need different launch channels."],
-            ["03", "Stay for the feedback", "Be available for questions. Ask about a specific workflow, note where people get stuck, and improve the product before your next launch."],
-          ].map(([number, title, copy]) => <article key={number} className="exhibition-resource-card border p-6"><span className="font-mono text-sm text-amber-700">{number}</span><h3 className="mt-4 font-semibold">{title}</h3><p className="mt-3 text-sm leading-7 text-zinc-600">{copy}</p></article>)}
-        </div>
-      </section>
-      <div className="mt-14 flex flex-wrap items-center gap-5 border-t border-zinc-200 pt-8"><Link href="/submit" className="rounded-lg bg-amber-400 px-5 py-3 font-semibold hover:bg-amber-300">Publish your product for free →</Link><Link href="/products" className="text-sm text-zinc-600 hover:text-zinc-950">See what other makers are building →</Link></div>
+      <footer className={styles.end}>
+        <span>Written by Indie Clash · No affiliate links</span>
+        <Link href="/submit" className={styles.action}>Submit your product →</Link>
+      </footer>
     </main>
   </div>;
 }

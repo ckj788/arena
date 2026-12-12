@@ -729,8 +729,10 @@ button:disabled { cursor: not-allowed; opacity: 0.65; }
   inset: 0;
   pointer-events: none;
   opacity: .72;
-  background-position: 0 var(--lattice-y, 0px);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='173.205' viewBox='0 0 150 173.205'%3E%3Cpath d='M0 0H50L75 43.301L50 86.603H0M75 43.301H125L150 0M50 86.603L75 129.904H125L150 86.603L125 43.301M0 173.205H50L75 129.904M125 129.904L150 173.205' fill='none' stroke='%23968875' stroke-opacity='.12' stroke-width='.7'/%3E%3C/svg%3E");
+  width: 100%;
+  height: calc(100% + 90px);
+  transform-origin: top left;
+  transform: translateY(var(--lattice-y, 0px));
   mask-image: linear-gradient(105deg, #000, transparent 32%, transparent 68%, #000);
 }
 
@@ -742,7 +744,7 @@ button:disabled { cursor: not-allowed; opacity: 0.65; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23000' filter='url(%23n)' opacity='.5' d='M0 0h180v180H0z'/%3E%3C/svg%3E");
 }
 
-/* Layered amber inlays move at different scroll speeds; bright nodes remain visible at rest. */
+/* Amber accents share the grid's scroll offset and column stagger. */
 .ambient-inlay {
   position: absolute;
   width: 300px;
@@ -750,7 +752,7 @@ button:disabled { cursor: not-allowed; opacity: 0.65; }
   pointer-events: none;
   overflow: visible;
   top: 0;
-  transform: translate3d(0, var(--inlay-y, 100px), 0);
+  transform: translate3d(var(--inlay-x, 0px), var(--inlay-y, 100px), 0);
 }
 .ambient-inlay-upper { right: clamp(-35px, 3vw, 72px); --inlay-y: 10vh; }
 .ambient-inlay-upper-deep { right: -35px; --inlay-y: 76vh; }
@@ -774,7 +776,12 @@ button:disabled { cursor: not-allowed; opacity: 0.65; }
 }
 
 @media (max-width: 640px) {
-  .ambient-lattice { opacity: .28; }
+  .ambient-lattice {
+    opacity: .28;
+    width: calc(100% / .7);
+    height: calc(100% / .7 + 90px);
+    transform: translateY(var(--lattice-y, 0px)) scale(.7);
+  }
   .ambient-grain { opacity: .025; }
   .ambient-inlay { width: 210px; height: 182px; opacity: .75; }
   .ambient-inlay-upper, .ambient-inlay-upper-deep { right: -120px; }
