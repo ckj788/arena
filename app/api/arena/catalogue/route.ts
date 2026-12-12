@@ -1,28 +1,33 @@
 import { getCataloguePage } from "@/lib/server/cataloguePages";
 
 export async function GET(request: Request) {
-  const after = new URL(request.url).searchParams.get("after") ?? "";
+  const params = new URL(request.url).searchParams;
+  const after = params.get("after") ?? "";
   if (after.length > 200) return new Response(null, { status: 400 });
   try {
+    // Proxies can strip custom headers from a 304. Use a separate, bounded
+    // version check and reserve 204 for a fully verified chain of pages.
+    const check = params.get("check") ?? "";
+    if (/^[\w-]{43}(?:\.[\w-]{43}){1,3}$/.test(check)) {
+      const headers = { "Cache-Control": "no-store" };
+      let cursor = after;
+      let checked = 0;
+      const hashes = check.split(".");
+      for (const hash of hashes) {
+        const page = await getCataloguePage(cursor);
+        if (page.etag !== `"${hash}"`) return Response.json({ checked, page }, { headers });
+        checked++;
+        if (!page.next) break;
+        cursor = page.next;
+      }
+      if (checked === hashes.length) return new Response(null, { status: 204, headers });
+      return new Response(null, { status: 400, headers });
+    }
+
     const page = await getCataloguePage(after);
     const headers = { ETag: page.etag, "Cache-Control": "public, max-age=0, must-revalidate" };
     if (page.etag && request.headers.get("if-none-match") === page.etag) {
-      // Each ETag covers both the cards and the next cursor. Only follow a
-      // verified chain, and never take extra database cursors from the client.
-      const following = request.headers.get("x-catalogue-following") ?? "";
-      if (!following) return new Response(null, { status: 304, headers });
-      let cursor = page.next;
-      let checked = 1;
-      for (const etag of following.split(",", 3)) {
-        if (!cursor || cursor.length > 200 || request.signal.aborted || !etag) break;
-        const next = await getCataloguePage(cursor);
-        if (next.etag !== etag) break;
-        checked++;
-        cursor = next.next;
-      }
-      return new Response(null, { status: 304, headers: {
-        ...headers, "Cache-Control": "no-store", "X-Catalogue-Checked": String(checked),
-      } });
+      return new Response(null, { status: 304, headers });
     }
     return Response.json(page, { headers });
   } catch {

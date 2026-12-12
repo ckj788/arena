@@ -109,7 +109,7 @@ const reader = load('lib/cataloguePages.ts', {}, { fetch: async (url, init) => {
   requests++;
   const response = await route.GET(new Request(new URL(url, 'https://fixture.invalid'), init));
   if (response.status === 200) bodies++;
-  else { assert.equal(response.status, 304); assert.equal(await response.text(), ''); }
+  else { assert.equal(response.status, url.includes('check=') ? 204 : 304); assert.equal(await response.text(), ''); }
   return response;
 } });
 const initial = await paged.getCataloguePages();
@@ -141,11 +141,13 @@ requests = 0;
 assert.equal(await reader.refreshCatalogue(current, signal), current);
 assert.equal(requests, 1);
 const oldReader = load('lib/cataloguePages.ts', {}, { fetch: async (url, init) => {
-  delete init.headers['X-Catalogue-Following'];
-  return route.GET(new Request(new URL(url, 'https://fixture.invalid'), init));
+  const legacy = new URL(url, 'https://fixture.invalid');
+  legacy.searchParams.delete('check');
+  return route.GET(new Request(legacy, init));
 } });
 inventory[316].shipandbattle_title = 'Updated last card';
 const refreshed = await reader.refreshCatalogue(current, signal);
+assert.equal(requests, 2, 'The first changed page should arrive with the check');
 assert.equal(refreshed[3].products.at(-1).title, 'Updated last card');
 assert.equal(JSON.stringify(reader.catalogueProducts(refreshed)),
   JSON.stringify(oldReader.catalogueProducts(await oldReader.refreshCatalogue(current, signal))));
