@@ -27,4 +27,4 @@ for (const value of [undefined, '', 'invalid', '__proto__']) {
 }
 assert.equal(taxonomy.PUBLIC_CATEGORIES_ENABLED, false);
 assert.equal(taxonomy.categoryLabel('seo'), null);
-console.log(`PASS: ${databaseValues.length} SQL/application categories match; feed and profile labels resolve; category browsing stays disabled.`);
+console.log(`PASS: ${databaseValues.length} SQL/application categories match; feed and profile labels resolve; automatic links for uncurated categories stay disabled.`);

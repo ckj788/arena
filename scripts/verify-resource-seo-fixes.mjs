@@ -77,7 +77,7 @@ const sitemap = load('app/sitemap.ts', {
   '@/lib/site': site,
   '@/lib/launchResources': resources,
   '@/lib/resourceGuides': guides,
-  '@/lib/productTaxonomy': { PRODUCT_CATEGORIES: [], PUBLIC_CATEGORIES_ENABLED: false },
+  '@/lib/directoryPages': load('lib/directoryPages.ts', {}),
   '@/lib/server/publicSeoData': {
     getSitemapRecords: async () => {
       reads++;
@@ -99,6 +99,17 @@ assert(second.some(item => item.url.endsWith('/products/new-product')));
 assert(second.some(item => item.url.endsWith('/versus/existing-vs-new-product')));
 assert(second.some(item => item.url.endsWith(resources.RESOURCE_PATH)));
 assert.equal(new Set(second.map(item => item.url)).size, second.length);
+assert(!second.some(item => /\/(categories|products\/page)\b/.test(item.url)));
+products = Array.from({ length: 24 }, (_, i) => ({
+  id: 'item-' + i, category: i < 8 ? 'ai-tools' : i < 15 ? 'education' : 'seo',
+}));
+const exactPage = await sitemap.default();
+assert(exactPage.some(item => item.url.endsWith('/categories/ai-tools')));
+assert(!exactPage.some(item => /\/categories\/(education|seo)$|\/products\/page\//.test(item.url)));
+products.push({ id: 'extra', category: 'education' });
+const anotherPage = await sitemap.default();
+assert(anotherPage.some(item => item.url.endsWith('/categories/education')));
+assert.deepEqual(Array.from(anotherPage.filter(item => item.url.includes('/products/page/')), item => new URL(item.url).pathname), ['/products/page/2']);
 databaseError = true;
 await assert.rejects(sitemap.default(), /Database unavailable/);
 

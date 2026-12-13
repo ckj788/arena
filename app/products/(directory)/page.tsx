@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "@/app/components/NavigationLink";
 import PublicSiteHeader from "@/app/components/PublicSiteHeader";
+import DirectoryPagination from "../DirectoryPagination";
+import { publicCategories } from "@/lib/directoryPages";
 import DirectoryList from "./DirectoryList";
 import { directoryBatch, directoryGroups, getDirectoryProducts } from "@/lib/server/productDirectory";
 import { absoluteUrl, serializeJsonLd } from "@/lib/site";
@@ -44,8 +46,8 @@ export default async function ProductsPage() {
     url: canonicalUrl,
     mainEntity: {
       "@type": "ItemList",
-      numberOfItems: products.length,
-      itemListElement: products.map((product, index) => ({
+      numberOfItems: initial.cards.length,
+      itemListElement: initial.cards.map((product, index) => ({
         "@type": "ListItem",
         position: index + 1,
         url: absoluteUrl(`/products/${encodeURIComponent(product.id)}`),
@@ -74,19 +76,13 @@ export default async function ProductsPage() {
             <h1>Indie product <em>directory.</em></h1>
             <p>Explore new indie products, from developer tools to creative software.</p>
           </div>
+          {!!publicCategories(products).length && <Link href="/categories" className="catalogue-link">Browse categories →</Link>}
         </header>
 
         {products.length ? (
-          <>
-            <DirectoryList initial={initial} groups={directoryGroups(products)} />
-            {initial.next && <noscript>
-              <ul className="mt-6 space-y-2">
-                {products.slice(initial.cards.length).map(product => (
-                  <li key={product.id}><a href={`/products/${encodeURIComponent(product.id)}`}>{product.title}</a></li>
-                ))}
-              </ul>
-            </noscript>}
-          </>
+          <DirectoryList initial={initial} groups={directoryGroups(products)}>
+            <DirectoryPagination current={1} total={products.length} />
+          </DirectoryList>
         ) : (
           <section className="rounded-2xl border border-dashed border-zinc-300 bg-white p-10 text-center text-zinc-500 shadow-2xs">
             Product profiles are temporarily unavailable. Please check back shortly.

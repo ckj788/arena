@@ -45,6 +45,7 @@ export interface ProductSeoData {
   critiques: PublicCritique[];
   matchups: ProductMatchup[];
   relatedProducts: Product[];
+  sharedTitle: boolean;
   wins: number;
 }
 
@@ -98,12 +99,36 @@ function seedProduct(slug: string) {
   return SEED_PRODUCTS.find((product) => product.id.toLowerCase() === slug.toLowerCase()) ?? null;
 }
 
-function relatedLaunches(product: Product, catalogue: Product[]) {
+function discoveryLinks(product: Product, catalogue: Product[]) {
   const others = catalogue.filter(item => item.id !== product.id && isVisibleProduct(item));
+  const title = product.title.trim().toLowerCase();
+  const sharedTitle = others.some(item => item.title.trim().toLowerCase() === title);
   const peers = product.category ? others.filter(item => item.category === product.category) : [];
-  return (peers.length ? peers : others)
-    .sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt))
-    .slice(0, 6);
+  const byLaunch = (a: Product, b: Product) =>
+    Date.parse(b.submittedAt) - Date.parse(a.submittedAt) || a.id.localeCompare(b.id);
+  // Within each topic, link to neighbours on both sides of the launch date.
+  // Wrap around so older entries keep their share of links as new ones arrive.
+  // A category with no peers shares the discovery pool with unclassified listings.
+  let pool = peers;
+  if (!pool.length) {
+    const counts = new Map<string, number>();
+    for (const { category } of others) {
+      if (category) counts.set(category, (counts.get(category) || 0) + 1);
+    }
+    pool = others.filter(item => !item.category || counts.get(item.category) === 1);
+    if (pool.length < 6) {
+      const recent = others.filter(item => !pool.includes(item)).sort(byLaunch);
+      pool.push(...recent.slice(0, 6 - pool.length));
+    }
+  }
+  pool.sort(byLaunch);
+  const insertion = pool.findIndex(item => byLaunch(product, item) < 0);
+  const start = insertion < 0 ? pool.length : insertion;
+  const relatedProducts = Array.from({ length: Math.min(6, pool.length) }, (_, i) => {
+    const offset = i % 2 === 0 ? -(i / 2 + 1) : (i - 1) / 2;
+    return pool[(start + offset + pool.length) % pool.length];
+  });
+  return { sharedTitle, relatedProducts };
 }
 
 function versusCandidates(slug: string) {
@@ -139,7 +164,7 @@ const loadProductSeoData = async (rawSlug: string): Promise<ProductSeoData | nul
         product,
         critiques: [],
         matchups: [],
-        relatedProducts: relatedLaunches(product, SEED_PRODUCTS),
+        ...discoveryLinks(product, SEED_PRODUCTS),
         wins: 0,
       };
     }
@@ -211,7 +236,6 @@ const loadProductSeoData = async (rawSlug: string): Promise<ProductSeoData | nul
     const opponents = new Map(
       products.map((item) => [item.id, item] as const),
     );
-    const relatedProducts = relatedLaunches(product, products);
 
     const critiques = critiqueRows.flatMap((row): PublicCritique[] => {
       const votedProductId = stringValue(row, `${DB_PREFIX}voted_product_id`);
@@ -239,10 +263,10 @@ const loadProductSeoData = async (rawSlug: string): Promise<ProductSeoData | nul
         const opponent = opponents.get(opponentId);
         return opponent ? [{ match, opponent }] : [];
       }),
-      relatedProducts,
+      ...discoveryLinks(product, products),
       wins: matches.filter((match) => match.winnerId === product.id).length,
     };
-  }, ["arena-product-seo-v5", slug], {
+  }, ["arena-product-seo-v7", slug], {
     revalidate: SEO_SECONDS,
     tags: [CATALOGUE_TAG, PRODUCT_ACTIVITY_TAG, productActivityTag(slug)],
   })();

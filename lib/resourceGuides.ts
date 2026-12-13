@@ -37,7 +37,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
     description: "Plan a product launch from first user to follow-up: define the audience, prepare a demo, choose startup listing sites and learn from real product feedback.",
     category: "Launch preparation",
     publishedAt: "2026-10-11",
-    updatedAt: "2026-10-11",
+    updatedAt: "2026-12-13",
     sections: [
       {
         id: "define-the-launch",
@@ -96,6 +96,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
           "Make a specific feedback request. Ask whether the first step is understandable or where someone expected a different result. Do not ask for positive reviews or coordinated votes as a substitute for learning. Follow the rules of each platform and disclose when you are the maker.",
           "For a serious incident, fix the problem or pause affected access before sending more people into the broken workflow. Share an honest update. A smaller launch with working onboarding is more useful than a large burst of visitors who cannot use the product.",
         ],
+        links: [{ label: "Adapt your launch announcement for each channel", href: "/resources/product-launch-announcement" }],
       },
       {
         id: "after-launch",
@@ -117,7 +118,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
     description: "Recruit relevant beta testers, plan a focused beta test and turn startup feedback into decisions. Includes an invitation template and a practical feedback log.",
     category: "Validation & feedback",
     publishedAt: "2026-10-11",
-    updatedAt: "2026-10-11",
+    updatedAt: "2026-12-13",
     sections: [
       {
         id: "choose-the-question",
@@ -179,6 +180,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
           "Choose a follow-up action for each meaningful issue: fix, investigate, clarify, defer or decline with a reason. Re-test the changed step. A small log with evidence and decisions is more useful than a long feature wishlist with no indication of who requested it or why.",
         ],
         example: { title: "Example feedback record", text: "User: freelance editor. Task: export a reviewed draft. Observation: looked in the document menu and missed the toolbar action. Outcome: completed only after a hint. Next action: improve the label and placement, then test the same task again without instructions. This is an illustrative example, not an Indie Clash user study." },
+        links: [{ label: "Turn tester notes into a first-week review", href: "/resources/product-launch-retrospective" }],
       },
       {
         id: "arena-feedback",
@@ -203,7 +205,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
     description: "Run a short trial before committing to a launch tool. Check your landing page, record a demo, prepare images and follow up with interested visitors.",
     category: "Tools & workflows",
     publishedAt: "2026-10-11",
-    updatedAt: "2026-12-12",
+    updatedAt: "2026-12-13",
     sections: [
       {
         id: "choose-by-task",
@@ -235,6 +237,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
           "Now imagine that a button in the middle of the workflow moves. Replace that step and time the edit. This second attempt often tells you more about the recording workflow than the first one. If every small change requires a complete retake, a series of independent still images may be easier to maintain.",
           "An interactive tour is worth testing when a visitor needs to choose between several paths. Try the wrong path deliberately and see how easily you can return. Check that the tour still makes sense for a visitor using a small screen.",
         ],
+        links: [{ label: "Test the walkthrough with a first-time user", href: "/resources/find-beta-testers" }],
       },
       {
         id: "launch-images",
@@ -279,7 +282,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
     description: "Write a one-line description for a launch directory. Try three tagline formulas, edit a rough draft and test what readers remember.",
     category: "Copywriting",
     publishedAt: "2026-12-12",
-    updatedAt: "2026-12-12",
+    updatedAt: "2026-12-13",
     sections: [
       {
         id: "start-with-the-task",
@@ -319,6 +322,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
           "When space runs out, remove a soft modifier before dropping a condition. “Export invoices” and “Export paid invoices” set different expectations. “Works offline” is a substantial promise if sign-in or syncing requires a connection. Write the shortest honest version you can support today.",
           "Make a second draft for narrower surfaces. Cover the last few words with your hand. Does the beginning still tell a reader what happens? Front-load the task if the sentence currently begins with a long description of your company. Check the actual preview, since line breaks depend on the font and the width of the card.",
         ],
+        links: [{ label: "Check how your tagline fits the launch page title", href: "/resources/launch-page-seo-checklist" }],
       },
       {
         id: "recall-test",
@@ -352,7 +356,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
     description: "Plan a three-frame walkthrough, write useful captions and check that the result still makes sense on a phone.",
     category: "Visual storytelling",
     publishedAt: "2026-12-12",
-    updatedAt: "2026-12-12",
+    updatedAt: "2026-12-13",
     sections: [
       {
         id: "visitor-question",
@@ -391,6 +395,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
           "Save a clean original before editing. Make a copy and crop until the relevant control and its result are easy to find. Keep enough of the surrounding screen to establish what the viewer is looking at. A floating number without a label is a puzzle, even when it is beautifully typeset.",
           "Try a full-window version and a tighter alternative at the exact width of the destination. A wide desktop table may become unreadable on a small screen. You can show a smaller selection of columns if the caption makes the scope clear. Avoid rearranging controls into a layout a user can never reach.",
         ],
+        links: [{ label: "Choose tools for capturing and editing launch images", href: "/resources/tools-for-solopreneurs" }],
       },
       {
         id: "captions",
@@ -422,7 +427,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
     description: "Check your public URL, page title, internal links and indexing settings before launch. Learn where to look when a page is missing from Google.",
     category: "Search visibility",
     publishedAt: "2026-12-12",
-    updatedAt: "2026-12-12",
+    updatedAt: "2026-12-13",
     sections: [
       {
         id: "public-url",
@@ -431,6 +436,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
           "Copy the exact address you intend to share and open it in a browser where you are signed out. Follow any redirects and record the final address. Compare it with the link in your announcement. Old beta links sometimes land on a login screen that a signed-in maker never sees.",
           "In the browser’s Network panel, reload the page and inspect the final document request. Google’s technical requirements include a working page with an HTTP 200 response, access for Googlebot and content that can be indexed. A successful response alone can still contain a placeholder, an error message or an empty application shell. Read what the visitor actually receives.",
         ],
+        links: [{ label: "Check the submission requirements for each launch directory", href: "/resources/startup-launch-directories" }],
       },
       {
         id: "indexing",
@@ -500,7 +506,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
     description: "Adapt a single release brief into a community post, an email to beta testers and a short release note. Each template ends with one clear next step.",
     category: "Launch templates",
     publishedAt: "2026-12-12",
-    updatedAt: "2026-12-12",
+    updatedAt: "2026-12-13",
     sections: [
       {
         id: "brief",
@@ -511,6 +517,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
           "Put the access conditions in the same draft. Write down who can use the change, what it costs, what they need before starting and which limitation they should know about. Use this short record to keep the facts consistent across a long post and a short email.",
         ],
         example: { title: "Release brief", text: "[Audience] can now [finish a task]. Previously they had to [old step]. Access requires [condition]. The first useful action is [action]. We still need feedback on [one uncertainty]." },
+        links: [{ label: "Write the one-line product description for your brief", href: "/resources/how-to-write-a-product-tagline" }],
       },
       {
         id: "community-post",
@@ -574,7 +581,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
     description: "Compare traffic sources, calculate first-use rates and decide what to change next with a one-page launch review template.",
     category: "Measurement",
     publishedAt: "2026-12-12",
-    updatedAt: "2026-12-12",
+    updatedAt: "2026-12-13",
     sections: [
       {
         id: "question",
@@ -605,6 +612,7 @@ export const RESOURCE_GUIDES: ResourceGuide[] = [
           "The directory led to more completions. The discussion had a higher observed first-use rate. Both statements are useful. Neither tells you whether the same people would have behaved differently if they had arrived through the other route. Write both counts beside each percentage before choosing where to invest another afternoon.",
         ],
         example: { title: "Worked calculation", text: "Directory — 8 ÷ 80 = 10%. Discussion — 3 ÷ 12 = 25%. Combined — 11 ÷ 92 ≈ 12%. Averaging 10% and 25% would give each group the same weight even though one brought many more visitors." },
+        links: [{ label: "Compare the audiences of different launch directories", href: "/resources/startup-launch-directories" }],
       },
       {
         id: "friction",

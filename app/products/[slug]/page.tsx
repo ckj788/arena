@@ -10,6 +10,7 @@ import { productLinkRel } from "@/lib/productSafety";
 import ReportProduct from "@/app/components/ReportProduct";
 import ProductGallery from "@/app/components/ProductGallery";
 import { profileCategoryLabel, pricingLabel } from "@/lib/productTaxonomy";
+import { productSnippet } from "@/lib/productSnippet";
 import { productOffer, productPriceLabel } from "@/lib/productPricing";
 
 interface Props {
@@ -30,15 +31,6 @@ export async function generateStaticParams() {
   }
 }
 
-function conciseDescription(title: string, tagline: string, longDescription?: string) {
-  const description = [longDescription, tagline]
-    .map(value => value?.trim())
-    .find(value => value && value.toLowerCase() !== title.trim().toLowerCase())
-    || `Explore the ${title} product profile on Indie Clash.`;
-  if (description.length <= 160) return description;
-  return `${description.slice(0, 159).replace(/\s+\S*$/, "").trimEnd()}…`;
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const data = await getProductSeoData(slug);
@@ -46,16 +38,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const { product } = data;
   const canonicalPath = `/products/${encodeURIComponent(product.id)}`;
-  const description = conciseDescription(product.title, product.tagline, product.description);
+  const { title, description } = productSnippet(product, data.sharedTitle);
   const image = `/api/og/versus?slug=${encodeURIComponent(product.id)}`;
 
   return {
-    title: product.title,
+    title,
     description,
     authors: [{ name: product.makerName }],
     alternates: { canonical: canonicalPath },
     openGraph: {
-      title: `${product.title} — Indie Product Profile`,
+      title,
       description,
       url: canonicalPath,
       siteName: "Indie Clash",
@@ -64,7 +56,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     },
     twitter: {
       card: "summary_large_image",
-      title: `${product.title} — Indie Product Profile`,
+      title,
       description,
       images: [image],
     },
@@ -81,6 +73,8 @@ export default async function ProductPage({ params }: Props) {
 
   const canonicalPath = `/products/${encodeURIComponent(product.id)}`;
   const canonicalUrl = absoluteUrl(canonicalPath);
+  const snippet = productSnippet(product, data.sharedTitle);
+  const updated = Date.parse(product.updatedAt || "");
   const productWebsite = publicHttpUrl(product.url);
   const productCategory = profileCategoryLabel(product.category);
   const relatedHeading = productCategory && relatedProducts.length && relatedProducts[0].category === product.category
@@ -137,14 +131,16 @@ export default async function ProductPage({ params }: Props) {
       {
         "@type": "WebPage",
         "@id": canonicalUrl,
-        name: `${product.title} — Product Profile`,
-        description: conciseDescription(product.title, product.tagline, product.description),
+        name: snippet.title,
+        description: snippet.description,
+        image: schemaImage,
+        dateModified: Number.isFinite(updated) ? new Date(updated).toISOString() : undefined,
         url: canonicalUrl,
         datePublished: validPublishedDate?.toISOString(),
         isPartOf: { "@id": `${absoluteUrl("/")}#website` },
         publisher: { "@type": "Organization", "@id": `${absoluteUrl("/")}#organization`, name: "Indie Clash", url: absoluteUrl("/") },
         mainEntity: quote ? { "@id": `${canonicalUrl}#product` } : {
-          "@type": "Thing", name: product.title, description: product.description || product.tagline, sameAs: productWebsite,
+          "@type": "Thing", name: product.title, description: product.description || product.tagline, image: schemaImage, sameAs: productWebsite,
         },
         breadcrumb: { "@id": `${canonicalUrl}#breadcrumb` },
       },

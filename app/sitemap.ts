@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { getSitemapRecords, matchSlug } from "@/lib/server/publicSeoData";
 import { absoluteUrl } from "@/lib/site";
-import { PRODUCT_CATEGORIES, PUBLIC_CATEGORIES_ENABLED } from "@/lib/productTaxonomy";
+import { directoryPath, DIRECTORY_PAGE_SIZE, publicCategories } from "@/lib/directoryPages";
 import { RESOURCE_PATH, RESOURCE_CONTENT_UPDATED_AT } from "@/lib/launchResources";
 import { RESOURCE_GUIDES } from "@/lib/resourceGuides";
 
@@ -48,14 +48,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
   ];
   const { products, matches } = await getSitemapRecords();
-  const categorizedCount = products.filter((product) => product.category).length;
-  const discoveryEntries: MetadataRoute.Sitemap = [
-    ...(PUBLIC_CATEGORIES_ENABLED && categorizedCount >= 4 ? [{
-      url: absoluteUrl("/categories"),
-      changeFrequency: "weekly" as const,
-      priority: 0.7,
-    }] : []),
-  ];
+  const categories = publicCategories(products);
+  const discoveryEntries: MetadataRoute.Sitemap = [];
+  if (categories.length) discoveryEntries.push({ url: absoluteUrl("/categories"), changeFrequency: "weekly", priority: 0.7 });
+  for (let page = 2; page <= Math.ceil(products.length / DIRECTORY_PAGE_SIZE); page++) {
+    discoveryEntries.push({ url: absoluteUrl(directoryPath(page)), changeFrequency: "daily", priority: 0.6 });
+  }
   const productEntries = products.map((product) => {
     const timestamp = product.updatedAt || product.submittedAt;
     const submittedAt = timestamp ? new Date(timestamp) : null;
@@ -66,21 +64,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     };
   });
-  const categoryEntries = (PUBLIC_CATEGORIES_ENABLED ? PRODUCT_CATEGORIES : []).flatMap((category) => {
-    const categoryProducts = products.filter((product) => product.category === category.value);
-    if (categoryProducts.length < 4) return [];
+  const categoryEntries = categories.map(category => {
+    const categoryProducts = category.products;
     const latestTimestamp = categoryProducts
       .map((product) => product.updatedAt || product.submittedAt)
       .filter((value): value is string => Boolean(value))
       .sort()
       .at(-1);
     const latestDate = latestTimestamp ? new Date(latestTimestamp) : null;
-    return [{
-      url: absoluteUrl(`/categories/${category.value}`),
+    return {
+      url: absoluteUrl(`/categories/${category.slug}`),
       lastModified: latestDate && !Number.isNaN(latestDate.getTime()) ? latestDate : undefined,
       changeFrequency: "weekly" as const,
       priority: 0.7,
-    }];
+    };
   });
   const seenMatches = new Set<string>();
   const matchEntries = matches.flatMap((match) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import DirectoryCard from "@/app/components/DirectoryCard";
 import type { DirectoryBatch } from "@/lib/server/productDirectory";
 
@@ -16,7 +16,9 @@ function firstPage({ cards, next, total }: DirectoryBatch) {
   return { batches: [cards], next, total };
 }
 
-export default function DirectoryList({ initial, groups }: { initial: DirectoryBatch; groups: string[] }) {
+export default function DirectoryList({ initial, groups, children }: {
+  initial: DirectoryBatch; groups: string[]; children: ReactNode;
+}) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [results, setResults] = useState(() => firstPage(initial));
@@ -107,7 +109,7 @@ export default function DirectoryList({ initial, groups }: { initial: DirectoryB
   return (
     <section aria-labelledby="product-directory-heading">
       <div className="directory-tools">
-        <h2 id="product-directory-heading">Latest launches</h2>
+        <h2 id="product-directory-heading">{query.trim() ? "Search results" : "Latest launches"}</h2>
         <span className="directory-count" role="status">
           {!searching && `${results.total} ${results.total === 1 ? "product" : "products"}`}
         </span>
@@ -116,7 +118,7 @@ export default function DirectoryList({ initial, groups }: { initial: DirectoryB
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
               <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
             </svg>
-            <input type="search" maxLength={256} aria-label="Search products or makers" placeholder="Search products or makers" value={query} onChange={event => filter(event.target.value, category)} />
+            <input type="search" maxLength={256} aria-label="Search products" placeholder="Search products" value={query} onChange={event => filter(event.target.value, category)} />
           </label>
           {groups.length > 0 && <select aria-label="Filter by category" value={category} onChange={event => filter(query, event.target.value)}>
             <option value="">All categories</option>
@@ -141,6 +143,7 @@ export default function DirectoryList({ initial, groups }: { initial: DirectoryB
           <path d="M20 7v5h-5M19.7 11a8 8 0 1 0-2 6.5" />
         </svg> : <><span /><span /><span /></>}
       </button>}
+      {!query.trim() && !category && children}
     </section>
   );
 }

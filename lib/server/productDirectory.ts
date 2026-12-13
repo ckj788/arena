@@ -1,11 +1,11 @@
 import "server-only";
 import type { Product } from "@/lib/mockData";
 import { productLinkRel } from "@/lib/productSafety";
-import { categoryLabel, feedCategoryLabel, profileCategoryLabel } from "@/lib/productTaxonomy";
+import { categoryLabel, feedCategoryLabel } from "@/lib/productTaxonomy";
 import { publicHttpUrl, trustedProductImageUrl } from "@/lib/site";
 import { getPublicProducts } from "./cataloguePages";
+import { DIRECTORY_PAGE_SIZE as batchSize } from "@/lib/directoryPages";
 
-const batchSize = 24;
 const timestamp = (product: Product) => Date.parse(product.submittedAt) || 0;
 const sortedSnapshots = new WeakMap<Product[], Product[]>();
 
@@ -22,16 +22,50 @@ export function directoryGroups(products: Product[]) {
   return [...new Set(products.map(p => feedCategoryLabel(p.category)).filter((group): group is string => !!group))].sort();
 }
 
+function searchRank(title: string, phrase: string, words: string[]) {
+  if (title === phrase) return 0;
+  if (title.startsWith(phrase)) return 1;
+  if (title.includes(phrase)) return 2;
+  return words.length > 1 && words.every(word => title.includes(word)) ? 3 : null;
+}
+
+type SearchKey = { rank: number; length: number; time: number; id: string };
+
+function compareSearchKeys(a: SearchKey, b: SearchKey) {
+  return a.rank - b.rank || a.length - b.length || b.time - a.time ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+function searchBatch(products: Product[], phrase: string, after: string) {
+  const words = phrase.split(" ");
+  // Include the full sort key so the next batch still starts at the right
+  // boundary if a newer, less relevant product follows an older title match.
+  const [time, rank, length, id] = after.split(":");
+  const cursor = { time: Number(time), rank: Number(rank), length: Number(length), id };
+  const matches = [];
+  let total = 0;
+  for (const product of products) {
+    const title = product.title.trim().toLowerCase().replace(/\s+/g, " ");
+    const rank = searchRank(title, phrase, words);
+    if (rank === null) continue;
+    total++;
+    const length = rank === 1 ? title.length : 0;
+    const key = { rank, length, time: timestamp(product), id: product.id };
+    if (!after || compareSearchKeys(key, cursor) > 0) matches.push({ ...key, product });
+  }
+  const page = matches.sort(compareSearchKeys).slice(0, batchSize);
+  const last = page.at(-1);
+  return {
+    total,
+    next: last && matches.length > batchSize ? `${last.time}:${last.rank}:${last.length}:${last.id}` : null,
+    cards: page.map(item => directoryCard(item.product)),
+  };
+}
+
 export function directoryBatch(products: Product[], query = "", category = "", after = "") {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = !words.length && !category ? products : products.filter(product => {
-    const group = feedCategoryLabel(product.category);
-    if (category && group !== category) return false;
-    if (!words.length) return true;
-    const text = [product.title, product.tagline, product.makerName, group, profileCategoryLabel(product.category)]
-      .join(" ").toLowerCase();
-    return words.every(word => text.includes(word));
-  });
+  const matches = category ? products.filter(product => feedCategoryLabel(product.category) === category) : products;
+  const phrase = query.trim().toLowerCase().replace(/\s+/g, " ");
+  if (phrase) return searchBatch(matches, phrase, after);
 
   // Keep the boundary stable even if a launch is added or removed while scrolling.
   const separator = after.indexOf(":");
@@ -50,13 +84,17 @@ export function directoryBatch(products: Product[], query = "", category = "", a
   return {
     total: matches.length,
     next: last && start + page.length < matches.length ? `${timestamp(last)}:${last.id}` : null,
-    cards: page.map(product => ({
-      id: product.id, title: product.title, tagline: product.tagline, makerName: product.makerName,
-      logo: trustedProductImageUrl(product.logo) || (product.logo?.length <= 8 ? product.logo : ""),
-      category: product.category, categoryName: categoryLabel(product.category),
-      website: publicHttpUrl(product.url), rel: productLinkRel(product),
-      submittedAt: product.submittedAt, votesCount: product.votesCount,
-    })),
+    cards: page.map(directoryCard),
+  };
+}
+
+export function directoryCard(product: Product) {
+  return {
+    id: product.id, title: product.title, tagline: product.tagline, makerName: product.makerName,
+    logo: trustedProductImageUrl(product.logo) || (product.logo?.length <= 8 ? product.logo : ""),
+    category: product.category, categoryName: categoryLabel(product.category),
+    website: publicHttpUrl(product.url), rel: productLinkRel(product),
+    submittedAt: product.submittedAt, votesCount: product.votesCount,
   };
 }
 

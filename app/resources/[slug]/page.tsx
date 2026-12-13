@@ -53,6 +53,9 @@ export default async function GuidePage({ params }: { params: Promise<{ slug: st
           "@type": "Article", "@id": `${url}#article`, headline: guide.title,
           description: guide.description, url, mainEntityOfPage: url, inLanguage: "en",
           articleSection: topic.title,
+          hasPart: guide.sections.map(section => ({
+            "@type": "WebPageElement", name: section.title, url: `${url}#${section.id}`,
+          })),
           datePublished: guide.publishedAt, dateModified: guide.updatedAt,
           author: { "@type": "Organization", name: SITE_NAME, url: absoluteUrl("/") },
           publisher: { "@type": "Organization", name: SITE_NAME, url: absoluteUrl("/") },
