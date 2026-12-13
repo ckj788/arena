@@ -14,6 +14,7 @@ interface MakerConsoleProps {
   isOpen: boolean;
   products: Product[];
   allProducts: Product[];
+  initialQueue?: string[];
   activeBracket: Bracket | null;
   userTwitter: string;
   userSubId: string;
@@ -33,6 +34,7 @@ export default function MakerConsole({
   isOpen,
   products,
   allProducts,
+  initialQueue,
   activeBracket,
   userTwitter,
   userSubId,
@@ -87,9 +89,9 @@ export default function MakerConsole({
   const recordedViews = trackedProducts.reduce((total, product) => total + (product.qualifiedImpressions || 0), 0);
 
   // Compute global queue for position calculation
-  const globalQueue = allProducts
+  const globalQueue = initialQueue ?? allProducts
     .filter(p => p.queueStatus === "waiting" && isPushed(p))
-    .sort(compareArenaQueue);
+    .sort(compareArenaQueue).map(p => p.id);
   const globalQueueCount = globalQueue.length;
   const arenaIsLive = activeBracket && (activeBracket.status === "active" || activeBracket.status === "preparing");
   const dailyRosterSize = globalQueueCount >= 16
@@ -104,7 +106,7 @@ export default function MakerConsole({
   const queueGoal = arenaIsLive ? 16 : dailyRosterSize || 16;
 
   const getQueuePosition = (productId: string): number => {
-    const idx = globalQueue.findIndex(p => p.id === productId);
+    const idx = globalQueue.indexOf(productId);
     return idx >= 0 ? idx + 1 : -1;
   };
 

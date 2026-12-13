@@ -1,10 +1,18 @@
 import { getCataloguePage } from "@/lib/server/cataloguePages";
+import { getLivePreviews } from "@/lib/server/cataloguePreview";
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const after = params.get("after") ?? "";
   if (after.length > 200) return new Response(null, { status: 400 });
   try {
+    const view = params.get("view");
+    if (view === "discover" || view === "arena") {
+      const preview = (await getLivePreviews())[view];
+      const headers = { ETag: preview.etag, "Cache-Control": "public, max-age=0, must-revalidate" };
+      if (request.headers.get("if-none-match") === preview.etag) return new Response(null, { status: 304, headers });
+      return Response.json(preview, { headers });
+    }
     // Proxies can strip custom headers from a 304. Use a separate, bounded
     // version check and reserve 204 for a fully verified chain of pages.
     const check = params.get("check") ?? "";

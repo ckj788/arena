@@ -13,7 +13,7 @@ interface Props {
   bracket: Bracket | null;
   activeMatch: Match | null;
   currentRoundMatches: Match[];
-  queuedProducts: Product[];
+  queueCount: number;
   lineupProducts: Product[];
   rosterTarget: BracketSize;
   fallbackBracketSize: number | null;
@@ -38,7 +38,7 @@ export default function ArenaBoard({
   bracket,
   activeMatch,
   currentRoundMatches,
-  queuedProducts,
+  queueCount,
   lineupProducts,
   rosterTarget,
   fallbackBracketSize,
@@ -107,8 +107,8 @@ export default function ArenaBoard({
         </div>
         <div className="flex items-center gap-3">
           <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">
-            Queue: <span className="text-zinc-950 font-bold">{queuedProducts.length}</span>
-            {!bracket && queuedProducts.length >= 16 ? (
+            Queue: <span className="text-zinc-950 font-bold">{queueCount}</span>
+            {!bracket && queueCount >= 16 ? (
               <> <span className="text-zinc-300">|</span> <span className="font-bold text-emerald-700">Locking championship</span></>
             ) : !bracket && fallbackBracketSize ? (
               <> <span className="text-zinc-300">|</span> Daily auto-run: <span className="font-bold text-[#89591e]">{fallbackBracketSize} players</span> <span className="font-bold text-zinc-700"><DailyArenaRunCountdown /></span></>
@@ -117,10 +117,10 @@ export default function ArenaBoard({
             ) : (
               <> <span className="text-zinc-300">|</span> Next full run starts at <span className="font-bold text-zinc-700">16</span></>
             )}
-            {!bracket && queuedProducts.length > rosterTarget && (
+            {!bracket && queueCount > rosterTarget && (
               <>
                 {" "}<span className="text-zinc-300">|</span>{" "}
-                FIFO carryover: <span className="text-amber-700 font-bold">+{queuedProducts.length - rosterTarget}</span> first in the next run
+                FIFO carryover: <span className="text-amber-700 font-bold">+{queueCount - rosterTarget}</span> first in the next run
               </>
             )}
           </span>
@@ -128,8 +128,8 @@ export default function ArenaBoard({
             <div
               className="h-full rounded-full transition-all duration-500 ease-out"
               style={{
-                width: `${Math.min((queuedProducts.length / (bracket ? 16 : rosterTarget)) * 100, 100)}%`,
-                backgroundColor: queuedProducts.length >= (bracket ? 16 : rosterTarget) ? '#059669' : '#ad793b'
+                width: `${Math.min((queueCount / (bracket ? 16 : rosterTarget)) * 100, 100)}%`,
+                backgroundColor: queueCount >= (bracket ? 16 : rosterTarget) ? '#059669' : '#ad793b'
               }}
             />
           </div>

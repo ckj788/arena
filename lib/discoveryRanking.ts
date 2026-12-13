@@ -118,6 +118,15 @@ export function buildFairDiscoverySequence(
   return sequence;
 }
 
+export function compareLaunchDate(a: Product, b: Product) {
+  return Date.parse(b.publishedAt || b.submittedAt) - Date.parse(a.publishedAt || a.submittedAt)
+    || a.id.localeCompare(b.id);
+}
+
+export function waitingForArena(p: Product) {
+  return p.queueStatus === "waiting" && (p.arenaEnqueued ?? (!p.makerAvatar || !p.makerAvatar.includes("pushed=false")));
+}
+
 export function compareArenaQueue(a: Product, b: Product) {
   const queueDifference = validTime(a.arenaEnqueuedAt || a.submittedAt) - validTime(b.arenaEnqueuedAt || b.submittedAt);
   return queueDifference || a.id.localeCompare(b.id);

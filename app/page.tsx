@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import ArenaClient from "./ArenaClient";
 import { initialCataloguePages } from "@/lib/server/cataloguePages";
+import { cataloguePreview } from "@/lib/server/cataloguePreview";
 import { catalogueProducts } from "@/lib/cataloguePages";
 import { isVisibleProduct } from "@/lib/productSafety";
 import { absoluteUrl, serializeJsonLd, SITE_DESCRIPTION } from "@/lib/site";
@@ -78,7 +79,7 @@ export default async function Page() {
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(homeJsonLd) }}
       />
       <ArenaClient
-        initialPages={initialPages}
+        initialPreview={cataloguePreview(initialPages, "discover")}
         initialProducts={[]}
         initialPastChampions={[]}
         initialBracket={null}

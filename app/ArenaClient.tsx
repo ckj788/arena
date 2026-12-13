@@ -6,7 +6,7 @@ import type { User } from "@supabase/supabase-js";
 import Link from "@/app/components/NavigationLink";
 import useModalAccessibility from "@/app/components/useModalAccessibility";
 import usePublicArenaData, { firstOpenBracketMatch } from "./components/usePublicArenaData";
-import type { CataloguePage } from "@/lib/cataloguePages";
+import type { CataloguePreview } from "@/lib/cataloguePages";
 import useHomeMotion from "@/app/components/useHomeMotion";
 import useArenaNavigation from "@/app/components/useArenaNavigation";
 import AuthProviderButton from "@/app/components/AuthProviderButton";
@@ -52,7 +52,7 @@ import DiscoverFeed from "./components/DiscoverFeed";
 import ArenaBoard from "./arena/ArenaBoard";
 import ChampionsSection from "./champions/ChampionsSection";
 import PrimaryNavigation, { type MainPage } from "@/app/components/PrimaryNavigation";
-import { compareArenaQueue } from "@/lib/discoveryRanking";
+import { compareArenaQueue, waitingForArena } from "@/lib/discoveryRanking";
 import { publicHttpUrl, trustedProductImageUrl } from "@/lib/site";
 import { isVisibleProduct, productLinkRel } from "@/lib/productSafety";
 import LaunchShareKit from "@/app/components/LaunchShareKit";
@@ -125,7 +125,7 @@ interface ArenaClientProps {
   submissionPlan?: SubmissionPlanId;
   paidOrderId?: string;
   initialSubmissionDraft?: Record<string, unknown> | null;
-  initialPages?: CataloguePage[];
+  initialPreview?: CataloguePreview;
   initialProducts: Product[];
   initialPastChampions: Product[];
   initialBracket: Bracket | null;
@@ -155,7 +155,7 @@ export default function ArenaClient({
   submissionPlan,
   paidOrderId,
   initialSubmissionDraft,
-  initialPages,
+  initialPreview,
   initialProducts,
   initialPastChampions,
   initialBracket
@@ -175,9 +175,9 @@ export default function ArenaClient({
   const [signingInProvider, setSigningInProvider] = useState<string | null>(null);
   const { currentView, focusedOrderId, setCurrentView, showHomeSection } = useArenaNavigation();
   const scope = isPaidSubmission ? "paid" : isSubmissionPage ? "free" : currentView === "console" ? "console" : page;
-  const { products, setProducts, bracket, setBracket, activeMatch, setActiveMatch, pastChampions, setPastChampions,
+  const { products, setProducts, preview, expandCatalogue, bracket, setBracket, activeMatch, setActiveMatch, pastChampions, setPastChampions,
     publicSyncError, isPublicSyncPending, syncCloudData, isResettingRef, isSyncLockedRef, votePendingRef,
-    publicRevisionRef } = usePublicArenaData(scope, initialPages, initialProducts, initialPastChampions, initialBracket);
+    publicRevisionRef } = usePublicArenaData(scope, initialPreview, initialProducts, initialPastChampions, initialBracket);
   const isMuted = false;
   const synthClick = (freq = 300, type: OscillatorType = "sine", duration = 0.06, vol = 0.02) => {
     if (!isMuted) {
@@ -1457,22 +1457,23 @@ export default function ArenaClient({
   const activeRoundNum = bracket ? getActiveRound(bracket) : 0;
   const queuedProducts = useMemo(() => {
     return products
-      .filter(p => p.queueStatus === "waiting" && (p.arenaEnqueued ?? (!p.makerAvatar || !p.makerAvatar.includes("pushed=false"))))
+      .filter(waitingForArena)
       .sort(compareArenaQueue);
   }, [products]);
+  const queueCount = preview?.queueIds.length ?? queuedProducts.length;
   const activeBracketSize = bracket ? getBracketSize(bracket) : 16;
-  const fallbackBracketSize = queuedProducts.length >= 16
+  const fallbackBracketSize = queueCount >= 16
     ? null
-    : queuedProducts.length >= 8
+    : queueCount >= 8
       ? 8
-      : queuedProducts.length >= 4
+      : queueCount >= 4
         ? 4
-        : queuedProducts.length >= 2
+        : queueCount >= 2
           ? 2
           : null;
   const rosterTarget = bracket
     ? activeBracketSize
-    : queuedProducts.length >= 16
+    : queueCount >= 16
       ? 16
       : fallbackBracketSize || 16;
   const lineupProducts = useMemo(() => {
@@ -1689,6 +1690,7 @@ export default function ArenaClient({
           onRetryOwnership={retryOwnership}
           onSignIn={() => setIsAuthOpen(true)}
           allProducts={products}
+          initialQueue={preview?.queueIds}
           activeBracket={bracket}
           userTwitter={mockUserTwitter}
           userSubId={userSupabaseId}
@@ -1727,7 +1729,7 @@ export default function ArenaClient({
               <ClashSculpture />
             </div>
             <div className="exhibition-ledger">
-              <span className="exhibition-product-count"><i aria-hidden="true" /> <strong>{visibleProducts.length} products launched</strong></span>
+              <span className="exhibition-product-count"><i aria-hidden="true" /> <strong>{preview?.total ?? visibleProducts.length} products launched</strong></span>
               <div className="exhibition-ledger-principles">
                 <span>Built for discovery</span>
                 <span>Optional battles</span>
@@ -1744,6 +1746,8 @@ export default function ArenaClient({
 
         {page === "discover" && <DiscoverFeed
           visibleProducts={visibleProducts}
+          total={preview?.total ?? visibleProducts.length}
+          onExpand={expandCatalogue}
           bracket={bracket}
           activeMatch={activeMatch}
           synthClick={synthClick}
@@ -1757,7 +1761,7 @@ export default function ArenaClient({
           bracket={bracket}
           activeMatch={activeMatch}
           currentRoundMatches={currentRoundMatches}
-          queuedProducts={queuedProducts}
+          queueCount={queueCount}
           lineupProducts={lineupProducts}
           rosterTarget={rosterTarget}
           fallbackBracketSize={fallbackBracketSize}

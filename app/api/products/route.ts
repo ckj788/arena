@@ -1,4 +1,17 @@
 import { directoryBatch, getDirectoryProducts } from "@/lib/server/productDirectory";
+import { catalogueRevision } from "@/lib/server/cachePolicy";
+
+// Coalesce the public snapshot only, never the query, response or user state.
+// Keep this outside page rendering so each ISR route still records its own tags.
+let flight: { revision: number; result: ReturnType<typeof getDirectoryProducts> } | undefined;
+function directorySnapshot() {
+  if (flight && flight.revision === catalogueRevision) return flight.result;
+  const result = getDirectoryProducts().finally(() => {
+    if (flight?.result === result) flight = undefined;
+  });
+  flight = { revision: catalogueRevision, result };
+  return result;
+}
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -10,7 +23,7 @@ export async function GET(request: Request) {
     return Response.json({ error: "Invalid directory request." }, { status: 400 });
   }
   try {
-    return Response.json(directoryBatch(await getDirectoryProducts(), query, category, after), {
+    return Response.json(directoryBatch(await directorySnapshot(), query, category, after), {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch {

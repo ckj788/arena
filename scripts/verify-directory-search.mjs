@@ -31,7 +31,7 @@ const directory = load("lib/server/productDirectory.ts", {
   "@/lib/site": load("lib/site.ts"),
   "./cataloguePages": { getPublicProducts: async () => products.slice() },
 });
-const { GET } = load("app/api/products/route.ts", { "@/lib/server/productDirectory": directory });
+const { GET } = load("app/api/products/route.ts", { "@/lib/server/productDirectory": directory, "@/lib/server/cachePolicy": { catalogueRevision: 0 } });
 async function search(q, category = "", after = "") {
   const params = new URLSearchParams({ q, category, after });
   const response = await GET({ url: "http://localhost/api/products?" + params });

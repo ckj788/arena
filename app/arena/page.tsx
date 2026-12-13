@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import ArenaClient from "../ArenaClient";
 import { getArenaPageData } from "@/lib/server/arenaPageData";
+import { cataloguePreview } from "@/lib/server/cataloguePreview";
 import { absoluteUrl, serializeJsonLd } from "@/lib/site";
 
 export const revalidate = 300;
@@ -22,6 +23,6 @@ export default async function ArenaPage() {
       name: title, description, url: absoluteUrl("/arena"),
       isPartOf: { "@id": `${absoluteUrl("/")}#website` },
     }) }} />
-    <ArenaClient page="arena" initialPages={pages} initialProducts={[]} initialPastChampions={pastChampions || []} initialBracket={bracket} />
+    <ArenaClient page="arena" initialPreview={cataloguePreview(pages, "arena")} initialProducts={[]} initialPastChampions={pastChampions || []} initialBracket={bracket} />
   </>;
 }

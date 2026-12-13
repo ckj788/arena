@@ -6,7 +6,20 @@ import { publicHttpUrl, trustedProductImageUrl } from "@/lib/site";
 import { getPublicProducts } from "./cataloguePages";
 import { DIRECTORY_PAGE_SIZE as batchSize } from "@/lib/directoryPages";
 
-const timestamp = (product: Product) => Date.parse(product.submittedAt) || 0;
+const searchFields = new WeakMap<Product, { time: number; title: string; group: string | undefined }>();
+function fields(product: Product) {
+  let value = searchFields.get(product);
+  if (!value) {
+    value = {
+      time: Date.parse(product.submittedAt) || 0,
+      title: product.title.trim().toLowerCase().replace(/\s+/g, " "),
+      group: feedCategoryLabel(product.category) || undefined,
+    };
+    searchFields.set(product, value);
+  }
+  return value;
+}
+const timestamp = (product: Product) => fields(product).time;
 const sortedSnapshots = new WeakMap<Product[], Product[]>();
 
 export async function getDirectoryProducts() {
@@ -45,12 +58,12 @@ function searchBatch(products: Product[], phrase: string, after: string) {
   const matches = [];
   let total = 0;
   for (const product of products) {
-    const title = product.title.trim().toLowerCase().replace(/\s+/g, " ");
+    const { title, time } = fields(product);
     const rank = searchRank(title, phrase, words);
     if (rank === null) continue;
     total++;
     const length = rank === 1 ? title.length : 0;
-    const key = { rank, length, time: timestamp(product), id: product.id };
+    const key = { rank, length, time, id: product.id };
     if (!after || compareSearchKeys(key, cursor) > 0) matches.push({ ...key, product });
   }
   const page = matches.sort(compareSearchKeys).slice(0, batchSize);
@@ -63,7 +76,7 @@ function searchBatch(products: Product[], phrase: string, after: string) {
 }
 
 export function directoryBatch(products: Product[], query = "", category = "", after = "") {
-  const matches = category ? products.filter(product => feedCategoryLabel(product.category) === category) : products;
+  const matches = category ? products.filter(product => fields(product).group === category) : products;
   const phrase = query.trim().toLowerCase().replace(/\s+/g, " ");
   if (phrase) return searchBatch(matches, phrase, after);
 

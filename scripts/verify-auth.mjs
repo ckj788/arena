@@ -40,7 +40,7 @@ let diagnostics = () => ({});
 try {
   const scenarios = [
     'success', 'github-success', 'email-order-success', 'free-submission-success', 'arena-success', 'champions-success',
-    'arena-cancel', 'cancel', 'cancel-fragment', 'expired', 'missing-verifier', 'provider-signup-disabled',
+    'arena-cancel', 'cancel', 'cancel-fragment', 'expired', 'missing-verifier', 'provider-signup-disabled', 'new-user-db-failure',
     'fragment-provider-email', 'slow-free-submission-success', 'slow-expired', 'stalled-retry',
   ];
   for (const scenario of scenarios.filter(value => !process.env.AUTH_TEST_SCENARIO || value === process.env.AUTH_TEST_SCENARIO)) {
@@ -79,6 +79,10 @@ try {
         else if (scenario === 'provider-signup-disabled') {
           callback.searchParams.set('error', 'server_error');
           callback.searchParams.set('error_code', 'signup_disabled');
+        } else if (scenario === 'new-user-db-failure') {
+          callback.searchParams.set('error', 'server_error');
+          callback.searchParams.set('error_code', 'unexpected_failure');
+          callback.searchParams.set('error_description', 'Database error saving new user');
         } else if (scenario === 'fragment-provider-email') {
           callback.hash = 'error=server_error&error_code=provider_email_needs_verification';
         }
@@ -110,8 +114,9 @@ try {
         });
       }
       if (url.pathname === '/auth/v1/user') return request.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': base }, body: JSON.stringify(sessionUser) });
-      if (url.pathname === '/api/arena/products/mine') return request.respond({ status: 200, contentType: 'application/json', body: '{"productIds":[]}' });
-      if (url.pathname === '/api/payments/orders') return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ orders: [{ id: emailOrderId, plan: 'growth', status: 'paid', amount_total: 16900, currency: 'usd', details_submitted_at: '2026-11-07T00:00:00Z', product_name: 'Email order fixture' }] }) });
+      if (url.pathname === '/api/arena/free-listing') return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ used: false }) });
+      if (url.pathname === '/api/arena/products/mine') return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ userId: uid, productIds: [], products: [] }) });
+      if (url.pathname === '/api/payments/orders') return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ userId: uid, orders: [{ id: emailOrderId, plan: 'growth', status: 'paid', amount_total: 16900, currency: 'usd', details_submitted_at: '2026-11-07T00:00:00Z', product_name: 'Email order fixture' }] }) });
       if (!['GET', 'HEAD'].includes(request.method())) return request.respond({ status: 200, contentType: 'application/json', body: '{}' });
       if (url.hostname.endsWith('.supabase.co') || url.pathname.startsWith('/_vercel/')) return request.abort();
       return request.continue();
@@ -153,9 +158,11 @@ try {
         'slow-expired': 'attempt expired',
         'stalled-retry': 'could not respond',
         'provider-signup-disabled': 'New account sign-ups',
+        'new-user-db-failure': 'The sign-in service could not finish',
         'fragment-provider-email': 'Verify your email',
       }[scenario] ?? 'cancelled';
       assert(message.includes(expectedFailure), message);
+      if (scenario === 'new-user-db-failure') assert(!message.includes('Database error'));
       await page.waitForFunction((path) => location.pathname === path && !location.search.includes('error='), {}, startPath);
       assert(!page.url().includes('code=') && !page.url().includes('error='));
       assert.equal(exchanges, expired || stalled ? 1 : 0);

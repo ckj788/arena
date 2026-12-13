@@ -7,7 +7,7 @@ import { CATALOGUE_REFRESH_SECONDS, catalogueProducts, type CataloguePage } from
 import { SEED_PRODUCTS, type Product } from "@/lib/mockData";
 import { DB_PREFIX, publicArenaTable, supabase } from "@/lib/supabaseClient";
 import { isVisibleProduct } from "@/lib/productSafety";
-import { CATALOGUE_SECONDS, CATALOGUE_TAG } from "./cachePolicy";
+import { catalogueRevision, CATALOGUE_SECONDS, CATALOGUE_TAG } from "./cachePolicy";
 import { withPublicImageUrls } from "./productImages";
 
 // Public cards and discovery ranking share these columns. Full profiles and
@@ -18,12 +18,24 @@ const columns = ["id", "title", "tagline", "url", "maker_name", "maker_twitter",
   "moderation_status", "link_trust"].map(column => DB_PREFIX + column).join(",");
 const pageSize = 96;
 
-async function loadPage(after: string): Promise<CataloguePage> {
-  if (!supabase) return { products: [], next: null, etag: "" };
+// Share only concurrent public reads. Next still checks the tags for each
+// request, including requests from different routes on the same worker.
+const pending = new Map<string, Promise<CataloguePage[]>>();
+function readPages(after: string, limit: number) {
+  const key = `${catalogueRevision}:${limit}:${after}`;
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const job = fetchPages(after, limit).finally(() => pending.delete(key));
+  pending.set(key, job);
+  return job;
+}
+
+async function fetchPages(after: string, limit: number): Promise<CataloguePage[]> {
+  if (!supabase) return [{ products: [], next: null, etag: "" }];
   const id = DB_PREFIX + "id";
   const database = supabase;
   function fetchRows() {
-    let query = database.from(publicArenaTable("products")).select(columns).order(id).limit(pageSize + 1);
+    let query = database.from(publicArenaTable("products")).select(columns).order(id).limit(limit + 1);
     if (after) query = query.gt(id, after);
     return query.abortSignal(AbortSignal.timeout(8000));
   }
@@ -31,26 +43,48 @@ async function loadPage(after: string): Promise<CataloguePage> {
   if (response.error && /fetch failed|timeout|aborted|network/i.test(response.error.message)) response = await fetchRows();
   const { data, error } = response;
   if (error || !data) throw new Error("Public product catalogue unavailable.");
-  const products = data.slice(0, pageSize).map(row => withPublicImageUrls(fromDbProduct(row as unknown as Record<string, unknown>)));
-  const next = data.length > pageSize ? products[products.length - 1].id : null;
-  const hash = createHash("sha256").update(JSON.stringify([products, next])).digest("base64url");
-  return { products, next, etag: '"' + hash + '"', fetchedAt: Date.now() };
+  const pages: CataloguePage[] = [];
+  const fetchedAt = Date.now();
+  const end = Math.max(1, Math.min(limit, data.length)); // Preserve the empty catalogue page.
+  for (let start = 0; start < end; start += pageSize) {
+    const products = data.slice(start, start + pageSize).map(row => withPublicImageUrls(fromDbProduct(row as unknown as Record<string, unknown>)));
+    const next = data.length > start + pageSize ? products[products.length - 1].id : null;
+    const hash = createHash("sha256").update(JSON.stringify([products, next])).digest("base64url");
+    pages.push({ products, next, etag: '"' + hash + '"', fetchedAt });
+  }
+  return pages;
 }
 
 // Browser polling and ISR have separate freshness budgets. Both expire on publication or moderation.
+async function loadPage(after: string) { return (await readPages(after, pageSize))[0]; }
 export const getCataloguePage = unstable_cache(loadPage, ["live-card-page-v1"], { revalidate: CATALOGUE_REFRESH_SECONDS, tags: [CATALOGUE_TAG] });
-const getInitialPage = unstable_cache(loadPage, ["initial-card-page-v1"], { revalidate: CATALOGUE_SECONDS, tags: [CATALOGUE_TAG] });
+// Fetch four browser pages in one round trip, retaining the original 96-card
+// boundaries, cursors and ETags for existing clients.
+const readBlock = (after: string) => readPages(after, pageSize * 4);
+const getInitialBlock = unstable_cache(readBlock, ["initial-card-block-v2"], { revalidate: CATALOGUE_SECONDS, tags: [CATALOGUE_TAG] });
 
-export const getCataloguePages = cache(async () => {
+async function collectPages(read: typeof readBlock) {
   const pages: CataloguePage[] = [];
   let cursor = "";
   do {
-    const page = await getInitialPage(cursor);
-    pages.push(page);
-    cursor = page.next ?? "";
+    const block = await read(cursor);
+    pages.push(...block);
+    cursor = block[block.length - 1].next ?? "";
   } while (cursor);
   return pages;
-});
+}
+export const getCataloguePages = cache(() => collectPages(getInitialBlock));
+// An expired preview can be revalidated concurrently by multiple requests.
+// Join the entire cursor walk, not just requests that hit the same block.
+let refreshing: { revision: number; result: Promise<CataloguePage[]> } | undefined;
+export function readLiveCatalogue() {
+  if (refreshing && refreshing.revision === catalogueRevision) return refreshing.result;
+  const result = collectPages(readBlock).finally(() => {
+    if (refreshing?.result === result) refreshing = undefined;
+  });
+  refreshing = { revision: catalogueRevision, result };
+  return result;
+}
 
 export async function initialCataloguePages() {
   try { return await getCataloguePages(); }

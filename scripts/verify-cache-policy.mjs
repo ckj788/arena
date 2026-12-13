@@ -89,7 +89,7 @@ const catalogue = load('lib/server/cataloguePages.ts', catalogueModules);
 // Cross the normal database row cap. Revalidate the SSR pages, mutate one
 // record, then delete a cursor row. Unchanged pages must have no response body.
 const inventory = Array.from({ length: 1103 }, (_, i) => row({ id: String(i).padStart(4, '0'), title: 'Card ' + i }));
-let bodies = 0, requests = 0;
+let bodies = 0, requests = 0, blockReads = 0;
 const pagedDb = {
   from() {
     let after = '', limit;
@@ -97,14 +97,52 @@ const pagedDb = {
       select(columns) { assert(!columns.includes('*') && !columns.includes('screenshot')); return this; },
       order() { return this; }, limit(n) { limit = n; return this; },
       gt(_field, id) { after = id; return this; },
-      async abortSignal() { return { data: inventory.filter(item => item.shipandbattle_id > after).slice(0, limit) }; },
+      async abortSignal() { blockReads++; return { data: inventory.filter(item => item.shipandbattle_id > after).slice(0, limit) }; },
     };
   },
 };
 const paged = load('lib/server/cataloguePages.ts', { ...catalogueModules,
   'next/cache': { unstable_cache: fn => fn }, '@/lib/supabaseClient': { ...db, supabase: pagedDb },
 });
-const route = load('app/api/arena/catalogue/route.ts', { '@/lib/server/cataloguePages': paged });
+const ranking = load('lib/discoveryRanking.ts', { './productTaxonomy': { PUBLIC_CATEGORIES_ENABLED: false } });
+const previews = load('lib/server/cataloguePreview.ts', { ...catalogueModules, './cataloguePages': paged,
+  '@/lib/discoveryRanking': ranking, 'next/cache': { unstable_cache: fn => fn } });
+const route = load('app/api/arena/catalogue/route.ts', { '@/lib/server/cataloguePages': paged, '@/lib/server/cataloguePreview': previews });
+const simultaneous = await Promise.all(Array.from({length: 50}, () => paged.readLiveCatalogue()));
+assert.equal(blockReads, 3, 'Concurrent cold reads share one three-block walk');
+assert(simultaneous.every(pages => pages === simultaneous[0]));
+const stale = paged.readLiveCatalogue();
+policy.advanceCatalogueRevision();
+const fresh = paged.readLiveCatalogue();
+assert.notEqual(stale, fresh, 'A post-publication request must never join a pre-publication read');
+await Promise.all([stale, fresh]);
+const fixture = Array.from({length: 2000}, (_, i) => ({
+  id: String(i).padStart(4, '0'), title: 'Example ' + i,
+  submittedAt: new Date(i * 1000).toISOString(), publishedAt: new Date((2000 - i) * 1000).toISOString(),
+  arenaEnqueued: i % 2 === 0, queueStatus: 'waiting', moderationStatus: i === 3 ? 'restricted' : 'approved',
+}));
+const previewPages = [{ products: fixture, fetchedAt: Date.now() }];
+const discover = previews.cataloguePreview(previewPages, 'discover');
+const arenaPreview = previews.cataloguePreview(previewPages, 'arena');
+assert.equal(discover.total, 1999);
+assert.equal(discover.products.length, 110, 'The two clocks can select completely disjoint products');
+assert(!discover.products.some(p => p.id === '0003'));
+assert.deepEqual(Array.from(discover.products.slice(0, 50), p => p.id), fixture.slice(-50).reverse().map(p => p.id));
+assert.deepEqual(Array.from(discover.products.slice().sort(ranking.compareLaunchDate).slice(0, 60), p => p.id),
+  fixture.filter(p => p.id !== '0003').slice(0, 60).map(p => p.id));
+assert.deepEqual(Array.from(arenaPreview.queueIds), fixture.filter(p => p.arenaEnqueued).map(p => p.id));
+assert.deepEqual(Array.from(arenaPreview.products, p => p.id), Array.from(arenaPreview.queueIds.slice(0, 16)));
+for (const view of ['arena', 'discover']) {
+  const url = 'https://fixture.invalid/api/arena/catalogue?view=' + view;
+  const response = await route.GET(new Request(url));
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.view, view);
+  assert.equal(data.total, inventory.length);
+  const checked = await route.GET(new Request(url, {headers: {'If-None-Match': data.etag}}));
+  assert.equal(checked.status, 304);
+}
+console.log('PASS: coalesced reads, invalidation during reads, dual home ordering, queue positions and compact refresh.');
 const reader = load('lib/cataloguePages.ts', {}, { fetch: async (url, init) => {
   requests++;
   const response = await route.GET(new Request(new URL(url, 'https://fixture.invalid'), init));

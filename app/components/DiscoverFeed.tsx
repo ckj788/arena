@@ -8,6 +8,8 @@ import ProductMark from "./ProductMark";
 import FairDiscoverySection from "./FairDiscoverySection";
 interface Props {
   visibleProducts: Product[];
+  total: number;
+  onExpand: () => void;
   bracket: Bracket | null;
   activeMatch: Match | null;
   synthClick: (frequency?: number, type?: OscillatorType, duration?: number) => void;
@@ -16,6 +18,8 @@ interface Props {
 
 export default function DiscoverFeed({
   visibleProducts,
+  total,
+  onExpand,
   bracket,
   activeMatch,
   synthClick,
@@ -191,6 +195,8 @@ export default function DiscoverFeed({
 
     <FairDiscoverySection
       products={visibleProducts}
+      total={total}
+      onExpand={onExpand}
       onAdvance={handleDiscoveryAdvance}
     />
 

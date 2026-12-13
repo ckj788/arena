@@ -36,7 +36,7 @@ try {
       order.details_submitted_at = new Date().toISOString();
       return respond({ orderId, productId: order.product_id });
     }
-    if (url.pathname === '/api/payments/orders') return respond({ orders: submitted ? [order] : [] });
+    if (url.pathname === '/api/payments/orders') return respond({ userId: owner, orders: submitted ? [order] : [] });
     if (url.pathname === `/api/payments/orders/${orderId}`) {
       if (submitted) receiptReadsAfterSubmit++;
       return submitted ? respond({ order }) : respond({ error: 'Order not found.' }, 404);

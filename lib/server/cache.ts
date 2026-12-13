@@ -1,9 +1,10 @@
 import "server-only";
 
 import { revalidatePath, revalidateTag } from "next/cache";
-import { ARENA_TAG, CATALOGUE_TAG, CHAMPIONS_TAG, PRODUCT_ACTIVITY_TAG, VERSUS_TAG, productActivityTag, versusTag } from "./cachePolicy";
+import { advanceCatalogueRevision, ARENA_TAG, CATALOGUE_TAG, CHAMPIONS_TAG, PRODUCT_ACTIVITY_TAG, VERSUS_TAG, productActivityTag, versusTag } from "./cachePolicy";
 
 export function invalidateProductCatalogue(productId: string) {
+  advanceCatalogueRevision();
   // Route handlers need immediate expiry so a newly submitted product does not
   // receive a cached 404 or an old catalogue on its first visit.
   revalidateTag(CATALOGUE_TAG, { expire: 0 });
@@ -21,6 +22,7 @@ export function invalidateArenaVote(productAId: string, productBId: string) {
 }
 
 export function invalidateArenaState() {
+  advanceCatalogueRevision();
   // A queue/round transition changes catalogue queue status, recorded matchups
   // and possibly the winner list. It does not invalidate editorial articles.
   revalidateTag(CATALOGUE_TAG, { expire: 0 });

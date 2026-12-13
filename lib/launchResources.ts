@@ -1,5 +1,5 @@
 export const RESOURCE_REVIEWED_AT = "2026-09-24";
-export const RESOURCE_CONTENT_UPDATED_AT = "2026-12-12";
+export const RESOURCE_CONTENT_UPDATED_AT = "2026-12-13";
 export const RESOURCE_PATH = "/resources/startup-launch-directories";
 
 export type LaunchResource = {
@@ -253,6 +253,18 @@ export const LAUNCH_RESOURCES: LaunchResource[] = [
     sources: [{ label: "Platform and monthly rankings", url: "https://microlaunch.net/" }, { label: "Pro Launch terms", url: "https://microlaunch.net/premium" }],
   },
   {
+    name: "Nick Launches", kind: "Launch platform", cost: "Check plans",
+    submissionCondition: "Have your product URL, logo and screenshots ready.",
+    reviewedAt: "2026-12-13",
+    fit: "Indie makers introducing a new product to other builders.",
+    timing: "Choose a plan and an available launch week.",
+    listing: "A product profile and a place in the weekly launch lineup.",
+    links: "Product website link. Link attributes not verified.",
+    note: "Enter your URL to draft the listing. Check the suggested details, add your visuals and save a draft if you need more time.",
+    url: "https://nicklaunches.com/",
+    sources: [{ label: "Official submission guide", url: "https://nicklaunches.com/submit/" }],
+  },
+  {
     name: "Peerlist Launchpad", kind: "Launch platform", cost: "Check plans",
     submissionCondition: "Confirm current eligibility and cost. Our launch-day source is from February 2025.",
     reviewedAt: RESOURCE_REVIEWED_AT,
@@ -325,18 +337,6 @@ export const LAUNCH_RESOURCES: LaunchResource[] = [
     sources: [{ label: "Show HN rules", url: "https://news.ycombinator.com/showhn.html" }, { label: "Current submission notice", url: "https://news.ycombinator.com/showlim" }],
   },
   {
-    name: "SourceForge", kind: "Software directory", cost: "Check plans",
-    submissionCondition: "Enable JavaScript for the request form. A browser check may appear.",
-    reviewedAt: "2026-12-12",
-    fit: "Business software vendors seeking comparison and discovery traffic.",
-    timing: "Search the directory, then request a new listing if needed.",
-    listing: "A product page in the business software directory.",
-    links: "Link attributes not verified.",
-    note: "Use the claim option for an existing page. The open-source project hosting flow is separate.",
-    url: "https://sourceforge.net/software/vendors/new",
-    sources: [],
-  },
-  {
     name: "Startup Fame", kind: "Startup directory", cost: "Free",
     submissionCondition: "The free Verified plan requires a badge on your homepage.",
     reviewedAt: "2026-12-12",
@@ -393,8 +393,8 @@ export const LAUNCH_SCENARIOS: Record<string, readonly string[] | null> = {
   "Pre-launch": ["BetaList", "PitchWall", "F6S", "Indiegogo"],
   "Builder feedback": ["Indie Clash", "Peerlist Launchpad", "Show HN", "Microlaunch", "Devpost"],
   "SaaS & software": [
-    "AlternativeTo", "AppSumo", "Capterra", "Dang AI", "G2", "GoodFirms", "Indie Clash", "PitchWall",
-    "Product Hunt", "SaaSHub", "SourceForge", "TrustRadius", "Twelve Tools", "Uneed",
+    "AlternativeTo", "AppSumo", "Capterra", "Dang AI", "G2", "GoodFirms", "Indie Clash", "Nick Launches", "PitchWall",
+    "Product Hunt", "SaaSHub", "TrustRadius", "Twelve Tools", "Uneed",
   ],
   "Company profiles": ["Crunchbase", "GeekWire", "GoodFirms", "Manta", "MerchantCircle", "ProvenExpert", "Startup Fame"],
 };

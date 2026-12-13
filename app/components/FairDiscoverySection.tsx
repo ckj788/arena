@@ -5,18 +5,21 @@ import ProductMark from "./ProductMark";
 import Link from "@/app/components/NavigationLink";
 import { gsap } from "gsap";
 import type { Product } from "@/lib/mockData";
+import { DISCOVERY_PREVIEW_SIZE } from "@/lib/cataloguePages";
 import { recordQualifiedExposure } from "@/lib/arenaApi";
-import { hasActiveDiscoveryBoost } from "@/lib/discoveryRanking";
+import { compareLaunchDate, hasActiveDiscoveryBoost } from "@/lib/discoveryRanking";
 import { observeQualifiedExposures } from "@/lib/qualifiedExposure";
 
 const BATCH_SIZE = 6;
 
 interface FairDiscoverySectionProps {
   products: Product[];
+  total: number;
+  onExpand: () => void;
   onAdvance?: () => void;
 }
 
-function FairDiscoverySection({ products, onAdvance }: FairDiscoverySectionProps) {
+function FairDiscoverySection({ products, total, onExpand, onAdvance }: FairDiscoverySectionProps) {
   const [batchIndex, setBatchIndex] = useState(0);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [gridHeight, setGridHeight] = useState<number>();
@@ -25,11 +28,8 @@ function FairDiscoverySection({ products, onAdvance }: FairDiscoverySectionProps
   const isTransitioningRef = useRef(false);
   const recordedExposureIdsRef = useRef<Set<string>>(new Set());
 
-  const sequence = useMemo(() => [...products].sort((a, b) =>
-    Date.parse(b.publishedAt || b.submittedAt) - Date.parse(a.publishedAt || a.submittedAt)
-    || a.id.localeCompare(b.id)
-  ), [products]);
-  const batchCount = Math.ceil(sequence.length / BATCH_SIZE);
+  const sequence = useMemo(() => [...products].sort(compareLaunchDate), [products]);
+  const batchCount = Math.ceil(total / BATCH_SIZE);
   const activeBatchIndex = batchCount ? batchIndex % batchCount : 0;
   const visibleProducts = useMemo(() => {
     const start = activeBatchIndex * BATCH_SIZE;
@@ -37,6 +37,23 @@ function FairDiscoverySection({ products, onAdvance }: FairDiscoverySectionProps
   }, [activeBatchIndex, sequence]);
   // Page progress is independent of the visibility-based impression tracking below.
   const seenCount = activeBatchIndex * BATCH_SIZE + visibleProducts.length;
+  const partial = total > products.length;
+  // Deep browsing uses the original complete catalogue. Start it four
+  // transitions early, without fetching it for visitors who only see the grid.
+  const requested = useRef(false);
+  useEffect(() => {
+    if (partial && !requested.current && seenCount >= DISCOVERY_PREVIEW_SIZE - BATCH_SIZE * 4) {
+      requested.current = true;
+      onExpand();
+    }
+  }, [partial, seenCount, onExpand]);
+  const deferredAdvance = useRef(false);
+  useEffect(() => {
+    if (!partial && deferredAdvance.current) {
+      deferredAdvance.current = false;
+      setBatchIndex(index => batchCount ? (index + 1) % batchCount : 0);
+    }
+  }, [partial, batchCount]);
 
   useLayoutEffect(() => {
     const grid = gridRef.current;
@@ -72,6 +89,11 @@ function FairDiscoverySection({ products, onAdvance }: FairDiscoverySectionProps
 
   const showNext = () => {
     if (batchCount <= 1 || isTransitioningRef.current) return;
+    if (partial && seenCount >= DISCOVERY_PREVIEW_SIZE) {
+      deferredAdvance.current = true;
+      onExpand();
+      return;
+    }
     isTransitioningRef.current = true;
     setIsTransitioning(true);
     if (gridRef.current) setGridHeight(gridRef.current.getBoundingClientRect().height);
@@ -108,12 +130,12 @@ function FairDiscoverySection({ products, onAdvance }: FairDiscoverySectionProps
           <div className="exhibition-section-heading"><span className="exhibition-index" aria-hidden="true">02 /</span><h2 className="exhibition-section-title">Worth a closer look</h2></div>
         </div>
         <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-          <Link href="/products" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-zinc-600 hover:text-zinc-950">Explore all {products.length} products →</Link>
+          <Link href="/products" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-medium text-zinc-600 hover:text-zinc-950">Explore all {total} products →</Link>
           {batchCount > 1 && <div className="flex items-center gap-4">
-            <span className="text-xs tabular-nums text-zinc-500">{seenCount} of {products.length} explored</span>
+            <span className="text-xs tabular-nums text-zinc-500">{seenCount} of {total} explored</span>
             <button type="button" onClick={showNext} disabled={isTransitioning} aria-controls="discovery-grid" aria-busy={isTransitioning}
               className="min-h-11 min-w-36 rounded-md border border-[#dfcfb4] bg-[#faf3e7]/80 px-4 text-sm font-medium text-[#89591e] shadow-2xs transition-colors hover:bg-[#f6e8cf] disabled:cursor-wait">
-              {isTransitioning ? "Changing products…" : activeBatchIndex >= batchCount - 1 ? "Explore again ↻" : `Next ${Math.min(BATCH_SIZE, products.length - ((activeBatchIndex + 1) * BATCH_SIZE))} products →`}
+              {isTransitioning ? "Changing products…" : activeBatchIndex >= batchCount - 1 ? "Explore again ↻" : `Next ${Math.min(BATCH_SIZE, total - ((activeBatchIndex + 1) * BATCH_SIZE))} products →`}
             </button>
           </div>}
         </div>
@@ -175,5 +197,6 @@ function FairDiscoverySection({ products, onAdvance }: FairDiscoverySectionProps
 // render again when its own state or the product collection changes.
 export default React.memo(
   FairDiscoverySection,
-  (previous, next) => previous.products === next.products && previous.onAdvance === next.onAdvance,
+  (previous, next) => previous.products === next.products && previous.total === next.total &&
+    previous.onExpand === next.onExpand && previous.onAdvance === next.onAdvance,
 );
