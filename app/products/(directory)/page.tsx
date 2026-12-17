@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import Link from "@/app/components/NavigationLink";
 import PublicSiteHeader from "@/app/components/PublicSiteHeader";
 import { publicCategories } from "@/lib/directoryPages";
 import DirectoryList from "./DirectoryList";
-import { directoryBatch, directoryGroups, getDirectoryProducts } from "@/lib/server/productDirectory";
+import { randomDirectoryBatch, directoryGroups, getDirectoryProducts } from "@/lib/server/productDirectory";
 import { absoluteUrl, serializeJsonLd } from "@/lib/site";
-
-export const revalidate = 3600;
 
 const directoryDescription =
   "Explore new indie products and recent product launches. Discover SaaS products, developer tools and creative software, visit official websites, and follow maker profiles and Arena feedback.";
@@ -32,8 +31,10 @@ export const metadata: Metadata = {
 };
 
 export default async function ProductsPage() {
+  // Share the cached catalogue, but generate the first batch per visit.
+  await connection();
   const products = await getDirectoryProducts().catch(() => []);
-  const initial = directoryBatch(products);
+  const initial = randomDirectoryBatch(products);
   const canonicalUrl = absoluteUrl("/products");
   const jsonLd = {
     "@context": "https://schema.org",

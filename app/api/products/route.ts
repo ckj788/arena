@@ -1,4 +1,4 @@
-import { directoryBatch, getDirectoryProducts } from "@/lib/server/productDirectory";
+import { directoryBatch, getDirectoryProducts, randomDirectoryBatch } from "@/lib/server/productDirectory";
 import { catalogueRevision } from "@/lib/server/cachePolicy";
 
 // Coalesce the public snapshot only, never the query, response or user state.
@@ -19,11 +19,14 @@ export async function GET(request: Request) {
   const category = params.get("category") ?? "";
   const after = params.get("after") ?? "";
   const cursorPattern = query.trim() ? /^-?\d{1,16}:[0-3]:\d{1,6}:[^:\r\n]{1,256}$/ : /^-?\d{1,16}:.{1,256}$/;
-  if (query.length > 256 || category.length > 64 || (after && !cursorPattern.test(after))) {
+  const random = !query.trim() && !category && /^r:([a-f0-9]{32}):([a-f0-9]{64})$/.exec(after);
+  if (query.length > 256 || category.length > 64 || (after && !random && !cursorPattern.test(after))) {
     return Response.json({ error: "Invalid directory request." }, { status: 400 });
   }
   try {
-    return Response.json(directoryBatch(await directorySnapshot(), query, category, after), {
+    const products = await directorySnapshot();
+    const batch = random ? randomDirectoryBatch(products, random[1], random[2]) : directoryBatch(products, query, category, after);
+    return Response.json(batch, {
       headers: { "Cache-Control": "private, no-store" },
     });
   } catch {

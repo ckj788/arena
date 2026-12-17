@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash, randomBytes } from "node:crypto";
 import type { Product } from "@/lib/mockData";
 import { productLinkRel } from "@/lib/productSafety";
 import { categoryLabel, feedCategoryLabel } from "@/lib/productTaxonomy";
@@ -71,6 +72,20 @@ function searchBatch(products: Product[], phrase: string, after: string) {
   return {
     total,
     next: last && matches.length > batchSize ? `${last.time}:${last.rank}:${last.length}:${last.id}` : null,
+    cards: page.map(item => directoryCard(item.product)),
+  };
+}
+
+// The cursor carries the visit seed and last rank, so later requests can
+// reproduce the same order without retaining any per-visitor state.
+export function randomDirectoryBatch(products: Product[], seed = randomBytes(16).toString("hex"), after = "") {
+  const ranked = products.map(product => ({
+    product, rank: createHash("sha256").update(seed).update(":").update(product.id).digest("hex"),
+  })).filter(item => item.rank > after).sort((a, b) => a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0);
+  const page = ranked.slice(0, batchSize);
+  return {
+    total: products.length,
+    next: ranked.length > batchSize ? `r:${seed}:${page[batchSize - 1].rank}` : null,
     cards: page.map(item => directoryCard(item.product)),
   };
 }

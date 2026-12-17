@@ -107,12 +107,8 @@ export default function DirectoryList({ initial, groups }: {
 
   const searching = request?.after === "";
   return (
-    <section aria-labelledby="product-directory-heading">
+    <section aria-label="Products">
       <div className="directory-tools">
-        <h2 id="product-directory-heading">{query.trim() ? "Search results" : "Latest launches"}</h2>
-        <span className="directory-count" role="status">
-          {!searching && `${results.total} ${results.total === 1 ? "product" : "products"}`}
-        </span>
         <div role="search" className="directory-search">
           <label>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">

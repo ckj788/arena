@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import * as crypto from "node:crypto";
 import fs from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
@@ -25,6 +26,7 @@ const products = [
   product("maber", "FATE", { submittedAt: "2025-01-01T00:00:00Z" }),
 ];
 const directory = load("lib/server/productDirectory.ts", {
+  "node:crypto": crypto,
   "@/lib/productTaxonomy": load("lib/productTaxonomy.ts"),
   "@/lib/directoryPages": load("lib/directoryPages.ts"),
   "@/lib/productSafety": { productLinkRel: () => "noopener" },
@@ -64,3 +66,18 @@ assert.equal(new Set([...ids(first), ...ids(second)]).size, first.total);
 products.splice(products.findIndex(item => item.id === first.cards.at(-1).id), 1);
 assert.deepEqual(ids(await search("fa", "", first.next)), ids(second));
 console.log("PASS: title-only search, independent category filters, multi-word search, stable pagination and default order.");
+
+const snapshot = await directory.getDirectoryProducts();
+const visit = directory.randomDirectoryBatch(snapshot);
+assert.equal(visit.cards.length, 24);
+assert.notDeepEqual(ids(visit), ids(directory.randomDirectoryBatch(snapshot)));
+const more = await search("", "", visit.next);
+assert.deepEqual(more, await search("", "", visit.next));
+assert.equal(more.next, null);
+assert.deepEqual(new Set([...ids(visit), ...ids(more)]), new Set(products.map(p => p.id)));
+products.splice(products.findIndex(p => p.id === visit.cards.at(-1).id), 1);
+assert.deepEqual(ids(await search("", "", visit.next)), ids(more));
+for (const params of [{ after:"r:bad" }, { after:visit.next, q:"fa" }, { after:visit.next, category:"AI" }]) {
+  assert.equal((await GET({ url:"http://localhost/api/products?" + new URLSearchParams(params) })).status, 400);
+}
+console.log("PASS: per-visit random order, stable cursor, no repeats and separate filter cursors.");

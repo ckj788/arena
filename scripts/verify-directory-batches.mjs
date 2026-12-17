@@ -41,7 +41,9 @@ async function expectBatch(expected, requestCount) {
 }
 try {
   await open(1440, 900);
-  const total = await page.$eval(".directory-count", el => parseInt(el.textContent));
+  assert.equal(await page.$(".directory-tools :is(h2, .directory-count)"), null);
+  const total = (await (await fetch(base + "/api/products")).json()).total;
+  const firstVisit = await page.$$eval("article.directory-card h3 a", links => links.map(a => a.href));
   for (let offset = 0; offset < total; offset += 24) {
     const end = Math.min(total, offset + 24);
     const rows = await page.$$eval("article.directory-card", (cards, start) => {
@@ -65,12 +67,14 @@ try {
     await expectBatch(Math.min(total, end + 24), end / 24);
   }
   const urls = await page.$$eval("article.directory-card h3 a", links => links.map(a => a.href));
+  assert.deepEqual(urls.slice(0, 24), firstVisit);
   assert.equal(new Set(urls).size, total);
   assert.equal(new Set(requests).size, requests.length);
   assert.equal(await page.$(".directory-more"), null);
   console.log("Desktop: 8 rows per batch, %d unique products, %d follow-up requests.", total, requests.length);
 
   await open(1200, 550);
+  assert.notDeepEqual(await page.$$eval("article.directory-card h3 a", links => links.map(a => a.href)), firstVisit);
   const gutter = await page.evaluate(() => innerWidth - document.documentElement.clientWidth);
   if (gutter && await page.evaluate(() => "onscrollend" in document)) {
     const x = 1200 - gutter / 2;
