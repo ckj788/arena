@@ -351,6 +351,8 @@ try {
             const posted = page.waitForResponse(r => new URL(r.url()).pathname === '/api/arena/products' && r.request().method() === 'POST');
             await clickText(page,'Submit for free →');
             assert.equal((await posted).status(),200);
+            await page.waitForSelector('#order-history', { visible: true });
+            assert.equal(new URL(page.url()).search, '?view=console');
             assert.equal(slotCheckouts,0);
             assert.equal(badgeRequests,5,'Submission must reuse the badge proof');
             assert.deepEqual(errors,[]);

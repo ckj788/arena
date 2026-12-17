@@ -549,7 +549,7 @@ export default function useProductSubmission({
       setEditingProduct(null);
       if (isSubmissionPage) {
         try { sessionStorage.removeItem(SUBMISSION_PAGE_DRAFT_KEY); } catch { /* Optional browser draft. */ }
-        router.push(`/products/${encodeURIComponent(newProd.id)}`);
+        router.push("/?view=console");
       } else if (wasEditing) {
         pushToast("Product profile updated!", "success");
       } else {
