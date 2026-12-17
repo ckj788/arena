@@ -57,6 +57,7 @@ env.NODE_ENV = 'production'; assert.throws(() => configuration.checkoutBaseUrl()
 
 const user = { id: randomUUID(), email: 'owner@example.com' }, otherUser = randomUUID();
 const orders = new Map();
+const staged = new Map(), invalidated = [];
 const seenEvents = new Set();
 const calls = { created: [], retrieved: [], rpc: [], tables: [] };
 function projectColumns(row, columns) {
@@ -73,6 +74,23 @@ let publicationError = null;
 const db = {
   from(table) {
     calls.tables.push(table);
+    if (table === 'shipandbattle_listing_checkout_drafts') {
+      const filters = {};
+      let remove = false;
+      const match = () => [...staged.values()].find(row => Object.entries(filters).every(([key,value])=>row[key] === value));
+      return {
+        async insert(row) {
+          if (staged.has(row.order_id)) return { error: {code: '23505'} };
+          staged.set(row.order_id,row);
+          return {};
+        },
+        eq(key,value) { filters[key]=value; return this; },
+        select() { return this; }, delete() { remove = true; return this; },
+        async lt() { return {}; },
+        async maybeSingle() { return { data: match() }; },
+        then(resolve) { if (remove && match()) staged.delete(match().order_id); resolve({}); },
+      };
+    }
     let filters = [], changes, columns;
     const query = {
       select(value) { columns = value; return this; },
@@ -105,6 +123,7 @@ const db = {
   },
   async rpc(name, args) {
     calls.rpc.push({ name, args });
+    if (name === 'shipandbattle_listing_requires_payment') return { data: true };
     if (name === 'shipandbattle_consume_launch_rate_limit') return { error: launchLimitError };
     if (storeFailure) return { error: { message: 'offline store failure' } };
     if (name === 'shipandbattle_submit_launch_product') {
@@ -153,7 +172,10 @@ const payments = load('lib/server/launchPayments.ts', {
   '@/lib/submissionPlans': plans, './auth': auth, './productInput': productInput,
   './stripe': { ...configuration, getStripe: () => stripeMock },
   './paymentLinks': paymentLinks,
-  './arenaAdmin': { buildProductForUser: (user, product) => ({ ...product, id: 'published-fixture', creator_uid: user.id }) },
+  './cache': { invalidateProductCatalogue: id => invalidated.push(id) },
+  './arenaAdmin': {
+    assertUniqueProductDomain: async (_,url) => { if (url.includes('duplicate.example')) throw new HttpError(409,'Already listed'); },
+    buildProductForUser: (user, product) => ({ ...product, id: 'published-fixture', creator_uid: user.id }) },
   '@/lib/arenaStore': { toDbProduct: product => product },
 });
 const body = { requestId: randomUUID(), plan: 'starter', amount: 1,
@@ -517,3 +539,51 @@ await assert.rejects(payments.applyCheckoutEvent(paidEvent), statusIs(400));
 assert.equal(calls.rpc.length, rpcCount, 'Cross-mode webhook must not reach the database');
 env.STRIPE_SECRET_KEY = 'sk_test_offline_fixture';
 console.log('PASS: live order history, receipts, drafts and webhook processing exclude sandbox payments.');
+
+const slotInput = {plan:'slot',requestId:fastRequestId.slice(0,15)+randomUUID().slice(15),product:body.product};
+const initialCount = calls.created.length;
+for (const [product,status] of [[undefined,400],[{...body.product,title:' '},400],[{...body.product,url:'https://duplicate.example'},409]]) {
+  assert.equal((await checkoutRoute.POST(post('Bearer fixture',{...slotInput,product}))).status,status);
+}
+assert.equal(calls.created.length,initialCount);
+const slotResponse = await checkoutRoute.POST(post('Bearer fixture',slotInput));
+assert.equal(slotResponse.status,200);
+const slot = await slotResponse.json();
+const slotMeta = calls.created.at(-1).params.metadata;
+assert.equal(staged.get(slot.orderId).product.title,body.product.title);
+assert.equal(orders.has(slot.orderId),false);
+assert.equal((await checkoutRoute.POST(post('Bearer fixture',{...slotInput,product:{...body.product,title:'Changed'}}))).status,409);
+const slotEvent = event('checkout.session.completed',{id:slot.sessionId,metadata:slotMeta,client_reference_id:slot.orderId,amount_total:599,status:'complete',payment_status:'paid'});
+await payments.applyCheckoutEvent({...slotEvent,data:{object:{...slotEvent.data.object,payment_status:'unpaid'}}});
+assert.equal(orders.has(slot.orderId),false);
+await payments.applyCheckoutEvent(slotEvent);
+await payments.applyCheckoutEvent(slotEvent);
+assert.equal(orders.get(slot.orderId).product.title,body.product.title);
+assert.equal(orders.get(slot.orderId).user_id,user.id);
+assert.ok(orders.get(slot.orderId).details_submitted_at);
+assert.deepEqual(invalidated,['published-fixture']);
+assert.equal(staged.size,0);
+console.log('PASS: validated listing only, paid webhook publishes without browser return, replay does not publish twice.');
+
+const configRoute = load('app/api/payments/config/route.ts', { '@/lib/server/stripe': configuration, '@/lib/site': site });
+const ready = async () => (await configRoute.GET().json()).configured;
+assert.equal(await ready(), true);
+env.NODE_ENV = 'production';
+env.VERCEL_ENV = 'production';
+env.STRIPE_CHECKOUT_BASE_URL = site.SITE_URL;
+assert.equal(await ready(), false, 'Test keys are not production ready');
+env.STRIPE_SECRET_KEY = 'sk_live_offline_fixture';
+for (const origin of ['http://localhost:3000', 'https://localhost:3000', 'https://www.indieclash.com:3000', 'https://preview.example.org']) {
+  env.STRIPE_CHECKOUT_BASE_URL = origin;
+  assert.equal(await ready(), false, origin);
+}
+env.STRIPE_CHECKOUT_BASE_URL = 'https://www.indieclash.com/';
+assert.equal(await ready(), true);
+for (const plan of ['slot', 'starter', 'growth', 'pro']) {
+  const input = payments.parseCheckoutInput({ ...slotInput, plan, requestId: fastRequestId.slice(0,15) + randomUUID().slice(15) });
+  const { orderId } = await payments.createLaunchCheckout(user, input);
+  const { success_url, cancel_url } = calls.created.at(-1).params;
+  assert.equal(success_url, site.SITE_URL + '/submit/result?order=' + orderId + '&session_id={CHECKOUT_SESSION_ID}');
+  assert.equal(cancel_url, site.SITE_URL + (plan === 'slot' ? '/submit/details?plan=free' : '/submit?plan=' + plan + '&checkout=cancelled'));
+}
+console.log('PASS: production readiness and all four Stripe success and cancel redirects use the canonical HTTPS origin.');

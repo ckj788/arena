@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import Link from "@/app/components/NavigationLink";
 import PublicSiteHeader from "@/app/components/PublicSiteHeader";
-import DirectoryPagination from "../DirectoryPagination";
 import { publicCategories } from "@/lib/directoryPages";
 import DirectoryList from "./DirectoryList";
 import { directoryBatch, directoryGroups, getDirectoryProducts } from "@/lib/server/productDirectory";
 import { absoluteUrl, serializeJsonLd } from "@/lib/site";
-import { RESOURCE_PATH } from "@/lib/launchResources";
 
 export const revalidate = 3600;
 
@@ -80,20 +78,13 @@ export default async function ProductsPage() {
         </header>
 
         {products.length ? (
-          <DirectoryList initial={initial} groups={directoryGroups(products)}>
-            <DirectoryPagination current={1} total={products.length} />
-          </DirectoryList>
+          <DirectoryList initial={initial} groups={directoryGroups(products)} />
         ) : (
           <section className="rounded-2xl border border-dashed border-zinc-300 bg-white p-10 text-center text-zinc-500 shadow-2xs">
             Product profiles are temporarily unavailable. Please check back shortly.
           </section>
         )}
 
-        <div className="mt-10 flex flex-wrap gap-x-6 gap-y-3 text-sm text-zinc-600">
-          <Link href={RESOURCE_PATH} className="font-medium catalogue-link hover:underline">Compare startup listing sites →</Link>
-          <Link href="/resources/how-to-launch-a-product" className="font-medium catalogue-link hover:underline">Plan your product launch →</Link>
-          <Link href="/resources/tools-for-solopreneurs" className="font-medium catalogue-link hover:underline">Choose tools for your next launch →</Link>
-        </div>
         <section className="mt-16 grid gap-5 border-t border-zinc-200/80 pt-10 md:grid-cols-3">
           {[
             ["Permanent product profiles", "Every accepted launch receives a crawlable profile with its maker, official website, launch details, and arena history."],

@@ -53,6 +53,17 @@ assert.notEqual(safety.productDomainKey('https://a.vercel.app'),safety.productDo
 assert.notEqual(safety.productDomainKey('https://github.com/owner/a'),safety.productDomainKey('https://github.com/owner/b'));
 const linkRel = (submittedAt, moderationStatus = 'unreviewed') => safety.productLinkRel({submittedAt, moderationStatus});
 const paid = { submittedAt: '2026-11-28T00:00:00Z', paidWebsiteLink: true };
+const verified = { verifiedBadge: true, paidWebsiteLink: false };
+assert.equal(safety.productLinkRel(verified, 'profile-website'), 'noopener noreferrer');
+assert.match(safety.productLinkRel({ ...verified, websiteDofollow: false }, 'profile-website'), /nofollow/);
+assert.match(safety.productLinkRel({ ...paid, websiteDofollow: false }, 'profile-website'), /nofollow/);
+assert.equal(safety.productLinkRel({ websiteDofollow: true }, 'profile-website'), 'noopener noreferrer');
+assert.match(safety.productLinkRel({ websiteDofollow: true }), /nofollow/);
+assert.match(safety.productLinkRel({ websiteDofollow: true, moderationStatus: 'restricted' }, 'profile-website'), /nofollow/);
+assert.equal('websiteDofollow' in input.parseProductInput({...base, websiteDofollow:true}), false);
+assert.match(safety.productLinkRel(verified), /nofollow/);
+assert.match(safety.productLinkRel({ ...verified, moderationStatus: 'restricted' }, 'profile-website'), /nofollow/);
+assert.equal('verifiedBadge' in input.parseProductInput({...base, verifiedBadge:true}), false);
 assert.equal(safety.productLinkRel(paid, 'profile-website'), 'noopener noreferrer');
 assert.match(safety.productLinkRel(paid), /nofollow/);
 assert.match(safety.productLinkRel({ ...paid, paidWebsiteLink: false }, 'profile-website'), /nofollow/);

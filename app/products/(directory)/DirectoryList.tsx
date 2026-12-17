@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import DirectoryCard from "@/app/components/DirectoryCard";
 import type { DirectoryBatch } from "@/lib/server/productDirectory";
 
@@ -16,8 +16,8 @@ function firstPage({ cards, next, total }: DirectoryBatch) {
   return { batches: [cards], next, total };
 }
 
-export default function DirectoryList({ initial, groups, children }: {
-  initial: DirectoryBatch; groups: string[]; children: ReactNode;
+export default function DirectoryList({ initial, groups }: {
+  initial: DirectoryBatch; groups: string[];
 }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
@@ -143,7 +143,6 @@ export default function DirectoryList({ initial, groups, children }: {
           <path d="M20 7v5h-5M19.7 11a8 8 0 1 0-2 6.5" />
         </svg> : <><span /><span /><span /></>}
       </button>}
-      {!query.trim() && !category && children}
     </section>
   );
 }

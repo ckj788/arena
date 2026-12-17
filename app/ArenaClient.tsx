@@ -11,6 +11,7 @@ import useHomeMotion from "@/app/components/useHomeMotion";
 import useArenaNavigation from "@/app/components/useArenaNavigation";
 import AuthProviderButton from "@/app/components/AuthProviderButton";
 import ProductFields from "./submit/ProductFields";
+import FeaturedBadge from "./submit/FeaturedBadge";
 import useProductSubmission, { OAUTH_SUBMIT_DRAFT_KEY } from "./submit/useProductSubmission";
 import { gsap } from "gsap";
 import { withDeadline } from "@/lib/requestSafety";
@@ -123,6 +124,8 @@ const GitCommitIcon = ({ className = "w-3.5 h-3.5" }: { className?: string }) =>
 interface ArenaClientProps {
   page?: Exclude<MainPage, "resources">;
   submissionPlan?: SubmissionPlanId;
+  badgeRequired?: boolean | null;
+  listingError?: React.ReactNode;
   paidOrderId?: string;
   initialSubmissionDraft?: Record<string, unknown> | null;
   initialPreview?: CataloguePreview;
@@ -153,6 +156,8 @@ function errorMessage(error: unknown) {
 export default function ArenaClient({
   page = "discover",
   submissionPlan,
+  badgeRequired = false,
+  listingError,
   paidOrderId,
   initialSubmissionDraft,
   initialPreview,
@@ -166,6 +171,8 @@ export default function ArenaClient({
   const isSubmissionPage = Boolean(selectedSubmissionPlan);
   const isListingSlot = submissionPlan === "slot";
   const isPaidSubmission = Boolean(selectedSubmissionPlan?.price);
+  const isPromotion = isPaidSubmission && !isListingSlot;
+  const isListingForm = submissionPlan === "free" || isListingSlot;
   const SubmissionContainer = isSubmissionPage ? "main" : "div";
   const arenaRootRef = useRef<HTMLDivElement | null>(null);
   const authDialogRef = useRef<HTMLDivElement | null>(null);
@@ -579,9 +586,9 @@ export default function ArenaClient({
   
   const { fields, isSubmitOpen, setIsSubmitOpen, submitSource, submitPendingRef, isSubmittingProduct, isSavingDraft,
     returnToDashboard, changeSubmissionPlan, openEditProduct, closeSubmitModal, submitDialogRef, editingProduct,
-    submitError, setSubmitError, serviceDetails, setServiceDetails, normalizedProductUrl, duplicateProduct,
+    submitError, setSubmitError, serviceDetails, setServiceDetails, normalizedProductUrl, duplicateProduct, slot, badgeKey, badgeCheck, setBadgeState,
     preparingScreenshot, savePaidDraft, saveSubmissionDraft, preserveOAuthDraft, handleSubmitProduct } = useProductSubmission({
-    submissionPlan, paidOrderId, initialSubmissionDraft, userLoggedIn, mockUserTwitter, userSupabaseId,
+    submissionPlan, badgeRequired, paidOrderId, initialSubmissionDraft, userLoggedIn, mockUserTwitter, userSupabaseId,
     products, setProducts, retryOwnership, syncCloudData, isSyncLockedRef, publicRevisionRef, setIsAuthOpen,
     synthClick, pushToast, onPublished(newProd) {
         setPublishedProduct(newProd);
@@ -1556,6 +1563,16 @@ export default function ArenaClient({
     return () => media.revert();
   }, [isSwordsClashing]);
 
+  const draftAction = <button
+    type="button"
+    onClick={() => { if (paidOrderId) void savePaidDraft(); else if (isSubmissionPage) { if (saveSubmissionDraft()) pushToast("Draft saved in this browser session."); } else closeSubmitModal(); }}
+    disabled={isSubmittingProduct || isSavingDraft || preparingScreenshot || slot.busy}
+    aria-busy={isSavingDraft}
+    className="px-4 py-2 border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 rounded-lg text-xs font-medium shadow-2xs transition duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+  >
+    {isSavingDraft ? "Saving…" : isSubmissionPage ? "Save" : "Cancel"}
+  </button>;
+
   return (
     <div ref={arenaRootRef} data-main-page={page} className={`arena-app min-h-screen bg-[#fafafa] text-zinc-900 font-sans selection:bg-zinc-900 selection:text-white antialiased relative ${isPaidSubmission ? "overflow-x-clip" : "overflow-x-hidden"} ${isShaking ? "animate-arena-shake" : ""}`}>
       
@@ -2018,9 +2035,9 @@ export default function ArenaClient({
         <SubmissionContainer className={isSubmissionPage ? "submission-page-shell relative z-10" : "fixed inset-0 z-[100] flex items-center justify-center p-4"}>
           {isSubmissionPage && <div className="submission-page-heading">
             <button type="button" onClick={changeSubmissionPlan} className="submission-back-link">{paidOrderId ? "← Dashboard" : "← Choose your plan"}</button>
-            <p className="exhibition-kicker">{paidOrderId ? "03" : "02"} / Your product, properly introduced</p>
+            <p className="exhibition-kicker">{isPromotion ? "03" : "02"} / Your product, properly introduced</p>
             <h1>Tell us what you’re building<span>.</span></h1>
-            <p>{isListingSlot ? "Your additional listing is paid. Add your product details to publish." : isPaidSubmission ? "Your payment is confirmed. Add your product details and previous directory submissions to prepare your launch. You can save a draft and finish later." : "Create your free Indie Clash product profile. You can join the Arena later, on your terms."}</p>
+            <p>{isPromotion ? "Your payment is confirmed. Add your product details and previous directory submissions to prepare your launch. You can save a draft and finish later." : "Create your Indie Clash product profile. You can join the Arena later, on your terms."}</p>
           </div>}
           {!isSubmissionPage && <div
             className="absolute inset-0 bg-black/45 backdrop-blur-sm animate-fade-in"
@@ -2031,6 +2048,7 @@ export default function ArenaClient({
               <h3 id="product-form-title" className="text-base font-semibold text-zinc-950 tracking-tight font-sans flex items-center gap-2 uppercase">
                 <PlusIcon className="w-4 h-4 text-violet-700" /> {editingProduct ? "EDIT PRODUCT PROFILE" : isSubmissionPage ? "Product details" : "SUBMIT PROJECT"}
               </h3>
+              {isListingForm && draftAction}
               {!isSubmissionPage && <button
                 type="button"
                 onClick={closeSubmitModal}
@@ -2045,7 +2063,7 @@ export default function ArenaClient({
             <p className="text-zinc-600 font-sans text-[11px] leading-relaxed">
               {editingProduct
                 ? "Update the description, pricing, audience, logo, or images for this product."
-                : isListingSlot ? "Add the details for your new product profile." : isPaidSubmission ? "Publish your product profile and provide the details for your directory submission service."
+                : isPromotion ? "Publish your product profile and provide the details for your directory submission service."
                 : "Publish a permanent product profile first. Arena participation is optional and can be enabled from your Dashboard after submission."}
             </p>
 
@@ -2086,56 +2104,64 @@ export default function ArenaClient({
             <form
               onSubmit={handleSubmitProduct}
               noValidate
-              aria-busy={isSubmittingProduct}
+              aria-busy={isSubmittingProduct || slot.busy}
               className="space-y-4 text-left"
             >
-              <fieldset disabled={isSubmittingProduct} className="submission-form-fields">
-              {isPaidSubmission && !isListingSlot && <ServiceFields value={serviceDetails} onChange={setServiceDetails} />}
+              <fieldset disabled={isSubmittingProduct || slot.busy} className="submission-form-fields">
+              {isPromotion && <ServiceFields value={serviceDetails} onChange={setServiceDetails} />}
               <ProductFields editing={Boolean(editingProduct)} fields={fields} normalizedProductUrl={normalizedProductUrl} duplicateProduct={duplicateProduct}
-                isPaidSubmission={isPaidSubmission && !isListingSlot} isSubmittingProduct={isSubmittingProduct} setSubmitError={setSubmitError} />
+                isPaidSubmission={isPromotion} isSubmittingProduct={isSubmittingProduct} setSubmitError={setSubmitError} />
+              {!editingProduct && !isPromotion && userLoggedIn && <FeaturedBadge key={userSupabaseId}
+                paymentConfirmed={isListingSlot}
+                required={badgeRequired} checkKey={badgeKey} check={badgeCheck} website={normalizedProductUrl}
+                onChange={value => { setBadgeState(value); setSubmitError(null); }} disabled={isSubmittingProduct || !!duplicateProduct} />}
 
-              {(submitError || (isPaidSubmission && authError)) && (
+              {listingError}
+              {(submitError || (badgeRequired && slot.error) || (isPaidSubmission && authError)) && (
                 <div
                   role="alert"
                   aria-live="polite"
                   className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-[11px] leading-relaxed text-red-700"
                 >
-                  {submitError || authError}
+                  {submitError || slot.error || authError}
                 </div>
               )}
-              {isPaidSubmission && !isListingSlot && <label className="submission-consent"><input type="checkbox" required checked={serviceDetails.consent} onChange={event => setServiceDetails({ ...serviceDetails, consent: event.target.checked })} /><span>I am authorized to submit this product and allow Indie Clash and its fulfillment partner to use these details for directory submissions and delivery reports.</span></label>}
-              <div className={isPaidSubmission ? "sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 bg-white py-4" : isSubmissionPage ? "flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 bg-white pt-6" : "sticky -bottom-4 sm:-bottom-6 z-20 flex justify-end gap-3 border-t border-zinc-200/80 bg-white py-4"}>
-                <button
+              {isPromotion && <label className="submission-consent"><input type="checkbox" required checked={serviceDetails.consent} onChange={event => setServiceDetails({ ...serviceDetails, consent: event.target.checked })} /><span>I am authorized to submit this product and allow Indie Clash and its fulfillment partner to use these details for directory submissions and delivery reports.</span></label>}
+              <div className={isPromotion ? "sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 bg-white py-4" : isSubmissionPage ? "flex flex-wrap items-center justify-end gap-3 border-t border-zinc-200/80 bg-white pt-6" : "sticky -bottom-4 sm:-bottom-6 z-20 flex justify-end gap-3 border-t border-zinc-200/80 bg-white py-4"}>
+                {!isListingForm && draftAction}
+                {badgeRequired !== null && <div className={badgeRequired ? "flex w-full flex-col gap-2 sm:w-auto sm:flex-row" : "contents"}>
+                {badgeRequired && <button
                   type="button"
-                  onClick={() => { if (paidOrderId) void savePaidDraft(); else if (isSubmissionPage) { if (saveSubmissionDraft()) pushToast("Draft saved in this browser session."); } else closeSubmitModal(); }}
-                  disabled={isSubmittingProduct || isSavingDraft || preparingScreenshot}
-                  aria-busy={isSavingDraft}
-                  className="px-4 py-2 border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-700 rounded-lg text-xs font-medium shadow-2xs transition duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  {isSubmissionPage ? "Save" : "Cancel"}
-                </button>
-                {isSavingDraft && <span role="status" className="text-xs text-zinc-500">Saving…</span>}
+                  disabled={!userLoggedIn || slot.disabled || preparingScreenshot || isSavingDraft || badgeCheck?.pending}
+                  aria-busy={slot.busy}
+                  onClick={event => void handleSubmitProduct(event, true)}
+                  className="cursor-pointer rounded-lg border border-[#d9cdbd] bg-white px-4 py-2.5 text-xs font-semibold text-[#383127] hover:bg-[#fbf8f2] disabled:cursor-not-allowed disabled:opacity-60"
+                >{slot.busy ? "Opening checkout…" : "Pay & publish · $5.99"}</button>}
                 <button
                   type="submit"
-                  disabled={isSubmittingProduct || isSavingDraft || preparingScreenshot || (isPaidSubmission && !isListingSlot && !serviceDetails.consent) || (!isPaidSubmission && Boolean(duplicateProduct))}
+                  disabled={isSubmittingProduct || isSavingDraft || preparingScreenshot || slot.busy || badgeCheck?.pending || (isPromotion && !serviceDetails.consent)}
                   className="min-w-28 px-5 py-2 bg-zinc-900 hover:bg-zinc-800 text-white font-semibold rounded-lg text-xs shadow-xs transition duration-150 cursor-pointer disabled:cursor-not-allowed disabled:bg-zinc-200 disabled:text-zinc-500"
                 >
-                  {preparingScreenshot ? "Preparing image…" : isSubmittingProduct ? (editingProduct ? "Saving…" : "Submitting…") : editingProduct ? "Save Changes" : isPaidSubmission ? "Send product details →" : isSubmissionPage ? "Publish for free →" : "Submit Project"}
+                  {preparingScreenshot ? "Preparing image…" : isSubmittingProduct ? (editingProduct ? "Saving…" : "Submitting…") : editingProduct ? "Save Changes" : isPromotion ? "Send product details →" : badgeRequired ? "Submit for free →" : isSubmissionPage ? "Submit" : "Submit Project"}
                 </button>
+                </div>}
               </div>
               </fieldset>
             </form>
           </div>
           {isSubmissionPage && selectedSubmissionPlan && <aside id="submission-summary" className="submission-summary" aria-label="Selected plan">
-            <p className="launch-eyebrow">Your launch plan</p>
-            <div className="submission-summary-name"><h2>{selectedSubmissionPlan.name}</h2><span>${selectedSubmissionPlan.price}</span></div>
-            <p>{isListingSlot ? "One additional product profile · One-time payment" : isPaidSubmission ? `${selectedSubmissionPlan.directories}+ directory submissions · One-time payment` : "Your product profile on Indie Clash. No payment required."}</p>
+            <p className="launch-eyebrow">{isPromotion ? "Your launch plan" : "Your listing"}</p>
+            <div className="submission-summary-name"><h2>{isListingForm ? "Product listing" : selectedSubmissionPlan.name}</h2>{!isListingSlot && <span>${selectedSubmissionPlan.price}</span>}</div>
+            <p>{isPromotion ? `${selectedSubmissionPlan.directories}+ directory submissions · One-time payment`
+              : isListingSlot ? "Payment confirmed. You can submit without verifying a badge."
+              : badgeRequired ? "Verify your homepage badge to list for free, or pay $5.99 to skip verification."
+              : "Your product profile on Indie Clash."}</p>
             <button type="button" onClick={changeSubmissionPlan} className="submission-back-link">{paidOrderId ? "Return to Dashboard ↗" : "Change plan ↗"}</button>
             <div className="submission-summary-total"><span>{isPaidSubmission ? "Paid" : "Total today"}</span><strong>${selectedSubmissionPlan.price} USD</strong></div>
             {isPaidSubmission ? <>
-              <p className="submission-preview-note">Payment confirmed · Awaiting product details. Your order remains in Dashboard if you leave this page. {!isListingSlot && "Work starts after these details are submitted and reviewed."}</p>
+              <p className="submission-preview-note">{isPromotion && "Payment confirmed · Awaiting product details. "}Your order remains in Dashboard if you leave this page. {isPromotion && "Work starts after these details are submitted and reviewed."}</p>
               <p className="submission-preview-note">Order reference: {paidOrderId}</p>
-            </> : <p className="submission-preview-note">Your profile is free. Sign in before publishing to keep control of your product. Arena participation is always optional.</p>}
+            </> : <p className="submission-preview-note">You can save your draft and come back to it in this tab. Arena participation is always optional.</p>}
           </aside>}
         </SubmissionContainer>
       )}

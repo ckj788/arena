@@ -34,7 +34,8 @@ ${PUBLIC_CATEGORIES_ENABLED ? `## Categories\n${categories}\n` : ""}\
 - A valid two-sided peer critique can temporarily add 20% Needs More Eyes discovery weight; it never changes Arena FIFO or match results.
 - Arena entry follows the time a maker joins the queue. Leftovers keep guaranteed priority for the next run, and ties always settle deterministically.
 - Arena voting requires authenticated participants to leave constructive feedback.
-- Free listings use nofollow. Each paid listing receives one followed website link on its product profile.
+- The first listing is free. For each extra listing, verify a homepage badge or pay $5.99. Promote accounts can publish unlimited free listings without a badge.
+- Free listings use nofollow by default. Paid listings and listings with a verified badge receive one followed website link on their product profile, subject to review.
 
 ## Content notes
 Product descriptions and maker stories are submitted by their makers. Arena critiques are community-authored. Check the linked official product website for current product claims, pricing, and availability.

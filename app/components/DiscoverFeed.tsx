@@ -5,6 +5,7 @@ import { publicHttpUrl } from "@/lib/site";
 import { productLinkRel } from "@/lib/productSafety";
 import { feedCategoryLabel } from "@/lib/productTaxonomy";
 import ProductMark from "./ProductMark";
+import ProfileVerification from "./ProfileVerification";
 import FairDiscoverySection from "./FairDiscoverySection";
 interface Props {
   visibleProducts: Product[];
@@ -123,6 +124,7 @@ export default function DiscoverFeed({
                           onClick={() => synthClick(320, "sine", 0.04)}
                         >
                           {item.title}
+                          {website && <ProfileVerification product={item} compact />}
                         </Link>
 
                         {makerHandle ? (

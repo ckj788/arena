@@ -51,7 +51,7 @@ export default function PlanPicker({ cancelled = false }: { cancelled?: boolean 
 
   return <div className="launch-plan-picker">
     <section className="launch-free-plan" aria-labelledby="free-listing-title" data-home-reveal="free-listing" data-route-enter="up">
-      <FreeListingAction slot={payment.forPlan("slot")} />
+      <FreeListingAction />
     </section>
     <section aria-labelledby="launch-services-title">
       <div className="launch-service-intro" data-home-reveal="services-heading" data-route-enter="up">

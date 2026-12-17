@@ -15,7 +15,7 @@ import { withPublicImageUrls } from "./productImages";
 const columns = ["id", "title", "tagline", "url", "maker_name", "maker_twitter", "maker_avatar", "logo",
   "submitted_at", "published_at", "category", "queue_status", "arena_enqueued", "arena_enqueued_at",
   "votes_count", "qualified_impressions", "last_exposed_at", "exposure_status", "discovery_boost_until",
-  "moderation_status", "link_trust"].map(column => DB_PREFIX + column).join(",");
+  "moderation_status", "link_trust", "verified_badge", "website_dofollow"].map(column => DB_PREFIX + column).join(",");
 const pageSize = 96;
 
 // Share only concurrent public reads. Next still checks the tags for each
@@ -57,11 +57,11 @@ async function fetchPages(after: string, limit: number): Promise<CataloguePage[]
 
 // Browser polling and ISR have separate freshness budgets. Both expire on publication or moderation.
 async function loadPage(after: string) { return (await readPages(after, pageSize))[0]; }
-export const getCataloguePage = unstable_cache(loadPage, ["live-card-page-v1"], { revalidate: CATALOGUE_REFRESH_SECONDS, tags: [CATALOGUE_TAG] });
+export const getCataloguePage = unstable_cache(loadPage, ["live-card-page-v2"], { revalidate: CATALOGUE_REFRESH_SECONDS, tags: [CATALOGUE_TAG] });
 // Fetch four browser pages in one round trip, retaining the original 96-card
 // boundaries, cursors and ETags for existing clients.
 const readBlock = (after: string) => readPages(after, pageSize * 4);
-const getInitialBlock = unstable_cache(readBlock, ["initial-card-block-v2"], { revalidate: CATALOGUE_SECONDS, tags: [CATALOGUE_TAG] });
+const getInitialBlock = unstable_cache(readBlock, ["initial-card-block-v3"], { revalidate: CATALOGUE_SECONDS, tags: [CATALOGUE_TAG] });
 
 async function collectPages(read: typeof readBlock) {
   const pages: CataloguePage[] = [];

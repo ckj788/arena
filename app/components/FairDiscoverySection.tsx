@@ -2,6 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ProductMark from "./ProductMark";
+import ProfileVerification from "./ProfileVerification";
 import Link from "@/app/components/NavigationLink";
 import { gsap } from "gsap";
 import type { Product } from "@/lib/mockData";
@@ -163,6 +164,7 @@ function FairDiscoverySection({ products, total, onExpand, onAdvance }: FairDisc
               <div className="mt-5 flex-1">
                 <Link href={`/products/${encodeURIComponent(product.id)}`} prefetch className="card-primary-link line-clamp-2 text-lg font-semibold text-zinc-950 transition-colors group-hover:text-amber-600">
                   {product.title}
+                  <ProfileVerification product={product} compact />
                 </Link>
                 <p className="mt-2 line-clamp-3 text-sm leading-6 text-zinc-600">{product.tagline}</p>
               </div>

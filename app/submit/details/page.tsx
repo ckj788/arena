@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import ArenaClient from "@/app/ArenaClient";
 import { getSubmissionPlan } from "@/lib/submissionPlans";
 import { UUID_PATTERN } from "@/lib/server/launchPayments";
 import PaidOrderDetails from "./PaidOrderDetails";
@@ -22,6 +21,7 @@ export default async function SubmissionDetailsPage({ searchParams }: {
   }
   const plan = getSubmissionPlan(params.plan);
   if (!plan) redirect("/submit");
+  if (plan.id === "slot") redirect("/submit/details?plan=free");
   if (plan.id !== "free") redirect(`/submit/checkout?plan=${plan.id}`);
-  return <FreeListingGate><ArenaClient submissionPlan="free" initialProducts={[]} initialPastChampions={[]} initialBracket={null} /></FreeListingGate>;
+  return <FreeListingGate />;
 }

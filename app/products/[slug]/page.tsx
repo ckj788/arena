@@ -12,6 +12,7 @@ import ProductGallery from "@/app/components/ProductGallery";
 import { profileCategoryLabel, pricingLabel } from "@/lib/productTaxonomy";
 import { productSnippet } from "@/lib/productSnippet";
 import { productOffer, productPriceLabel } from "@/lib/productPricing";
+import ProfileVerification from "@/app/components/ProfileVerification";
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -179,7 +180,10 @@ export default async function ProductPage({ params }: Props) {
             <ProductMark logo={product.logo} title={product.title} size="large" eager />
             <div className="profile-title">
               <p className="exhibition-kicker">Indie product profile</p>
-              <h1>{product.title}</h1>
+              <h1>
+                {product.title}
+                {productWebsite && <ProfileVerification product={product} />}
+              </h1>
             </div>
             <div className="profile-intro">
               {hasDistinctTagline && <p>{product.tagline}</p>}

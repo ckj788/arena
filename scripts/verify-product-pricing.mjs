@@ -73,6 +73,7 @@ assert.equal(JSON.stringify(written.shipandbattle_pricing_details), JSON.stringi
 
 let authorized = false, calls = 0, invalidations = 0;
 const mocks = { 'next/server': { NextResponse: Response }, '@/lib/server/productInput': input,
+  '@/lib/server/badgeReceipt': {},
   '@/lib/server/arenaAdmin': { createProductForUser: async () => { calls++; return product; }, updateOwnedProduct: async () => { calls++; return product; } },
   '@/lib/server/auth': { HttpError, authenticateRequest: async () => { if (!authorized) throw new HttpError(401, 'Unauthorized'); return { user: { id: 'owner' }, client: {} }; }, consumeUserRateLimit: async () => {}, readJsonRequest: req => req.json(), jsonError: e => Response.json({ error: e.message }, { status: e.status || 500 }) },
   '@/lib/server/cache': { invalidateProductCatalogue: () => { invalidations++; } },

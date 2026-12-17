@@ -55,7 +55,7 @@ async function renewedAccessToken(rejectedToken: string): Promise<string> {
   return refreshed.data.session.access_token;
 }
 
-export async function authenticatedJson<T>(path: string, body?: unknown, method = "POST"): Promise<T> {
+export async function authenticatedJson<T>(path: string, body?: unknown, method = "POST", timeout = 20_000): Promise<T> {
   if (!supabase) {
     throw new Error("Cloud mode is not configured.");
   }
@@ -71,7 +71,7 @@ export async function authenticatedJson<T>(path: string, body?: unknown, method 
       "Content-Type": "application/json",
     },
     body: method === "GET" ? undefined : (body === undefined ? "{}" : JSON.stringify(body)),
-  }, 20_000);
+  }, timeout);
 
   let { response, payload } = await request(data.session.access_token);
   if (response.status === 401) {
@@ -89,6 +89,7 @@ export async function authenticatedJson<T>(path: string, body?: unknown, method 
 }
 
 export interface ProductSubmission {
+  badgeProof?: string;
   title: string;
   tagline: string;
   url: string;
@@ -166,7 +167,7 @@ export async function uploadArenaLogo(logo: string): Promise<string> {
 }
 
 export async function submitArenaProduct(input: ProductSubmission): Promise<Product> {
-  const result = await authenticatedJson<{ product: Product }>("/api/arena/products", input);
+  const result = await authenticatedJson<{ product: Product }>("/api/arena/products", input, "POST", input.badgeProof ? 45_000 : 20_000);
   if (!result.product?.id) throw new Error("Submission response was incomplete. Check your Dashboard before submitting again.");
   return result.product;
 }

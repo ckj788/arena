@@ -29,6 +29,7 @@ for (const plan of ['starter', 'growth', 'pro']) {
   await assert.rejects(page({ searchParams: Promise.resolve({ plan, checkout: 'cancelled' }) }), new RegExp(`REDIRECT:/submit\\?plan=${plan}&checkout=cancelled$`));
 }
 await assert.rejects(page({ searchParams: Promise.resolve({ plan: 'free' }) }), /REDIRECT:\/submit\/details\?plan=free/);
+await assert.rejects(page({ searchParams: Promise.resolve({ plan: 'slot' }) }), /REDIRECT:\/submit\/details\?plan=free/);
 
 let slots, index, effects, response, failure;
 const savedDraft = { title: 'Only a title so far' };
@@ -70,75 +71,53 @@ assert.notEqual((await renderGate(null, new Error('Order not found'))).type, Are
 console.log('PASS: all paid tiers ask for payment before product fields, free route skips payment, and only a verified paid/incomplete order unlocks the details form. Rendered components and mocked auth/store; no payment performed.');
 
 const formRoutes = [], selected = [];
-let allowance = { isValidating: true };
 let listingUser = 'fixture-user';
-let confirmAllowance;
-const refreshAllowance = () => new Promise(resolve => { confirmAllowance = resolve; });
 const checkoutMock = { useDirectoryCheckout: () => ({ forPlan: plan => ({ start: () => selected.push(plan) }) }) };
-const access = { useSubmissionAccess: () => ({ userId: listingUser, status: listingUser ? 'signed-in' : 'signed-out' }) };
+const access = { useSubmissionAccess: () => ({ userId: listingUser, requestSubmission: path => formRoutes.push(path) }) };
 const freeAction = load('app/submit/FreeListingAction.tsx', {
-  'next/navigation': { useRouter: () => ({ push: path => formRoutes.push(path) }) },
-  swr: { default: key => {
-    assert.equal(key?.[1] ?? null, listingUser);
-    return { ...allowance, mutate: refreshAllowance };
-  } },
-  '@/lib/arenaApi': {}, '@/app/components/SubmissionAccess': access,
-}, hooks);
+  '@/app/components/SubmissionAccess': access,
+});
 const picker = load('app/submit/PlanPicker.tsx', {
   '@/lib/submissionPlans': plans, './FreeListingAction': freeAction, './DirectoryCheckout': checkoutMock,
 }).default;
 const [freeCard, services] = picker({}).props.children;
 const action = freeCard.props.children;
-slots = [];
-function renderAction() {
-  index = 0; effects = [];
-  const element = action.type(action.props);
-  effects.forEach(effect => effect());
-  return element;
-}
-const listingButton = element => React.Children.toArray(element.props.children[1].props.children)[0];
-const waiting = renderAction();
-assert.match(renderToStaticMarkup(waiting), /Checking listing/);
-assert.doesNotMatch(renderToStaticMarkup(waiting), /Submit for Free|Add one listing/);
-assert.ok(listingButton(waiting).props.disabled);
-
-allowance = { data: { used: false }, isValidating: false };
-const available = renderAction();
-assert.match(renderToStaticMarkup(available), /Free Product Listing.*Submit for Free/);
-listingButton(available).props.onClick();
-renderAction();
-confirmAllowance({ used: false });
-await new Promise(setImmediate);
-assert.deepEqual(formRoutes.splice(0), ['/submit/details?plan=free']);
-
-// A fresh allowance response swaps the card, without opening or starting a checkout.
-listingButton(renderAction()).props.onClick();
-renderAction();
-allowance = { data: { used: true }, isValidating: false };
-confirmAllowance(allowance.data);
-await new Promise(setImmediate);
-const used = renderAction();
-const usedHtml = renderToStaticMarkup(used);
-assert.match(usedHtml, /Extra listing.*List another product for \$5\.99 with a permanent SEO boost\..*Add one listing · \$5\.99/);
-assert.doesNotMatch(usedHtml, /Free Product Listing|Submit for Free|role="dialog"/);
-assert.deepEqual(formRoutes, []);
-assert.deepEqual(selected, []);
-allowance = { data: { used: true }, isValidating: true };
-assert.equal(renderToStaticMarkup(renderAction()), usedHtml, 'The price stays visible during background refresh');
-listingButton(used).props.onClick();
-assert.deepEqual(selected, ['slot']);
-
-const Screen = () => null;
+let allowanceChecks = 0;
 const freeGate = load('app/submit/details/FreeListingGate.tsx', {
-  '@/app/components/SubmissionAccess': access, '../FreeListingAction': freeAction,
-  '../SubmissionPlansScreen': { default: Screen }, '../SubmissionLoading': { default: FormSkeleton },
-}).default;
-assert.equal(freeGate({ children: 'form' }).type, Screen);
-allowance = { data: { used: false }, isValidating: false };
-assert.equal(freeGate({ children: 'form' }), 'form');
-listingUser = null;
-allowance = {};
-assert.match(renderToStaticMarkup(renderAction()), /Submit for Free/);
+  '@/app/ArenaClient': { default: Arena },
+  '@/app/components/SubmissionAccess': access,
+  '@/lib/arenaApi': { authenticatedJson: async path => {
+    assert.equal(path, '/api/arena/free-listing');
+    allowanceChecks++;
+    return { used: listingUser === 'used' };
+  } },
+}, hooks, { queueMicrotask }).default;
+for (const user of ['unused', 'used', 'promote', null]) {
+  listingUser = user;
+  allowanceChecks = 0;
+  const buttonRow = action.type(action.props);
+  const html = renderToStaticMarkup(buttonRow);
+  assert.match(html, /Free Product Listing.*Submit for Free/);
+  assert.doesNotMatch(html, /5\.99|Extra listing|Skip badge/);
+  buttonRow.props.children[1].props.children.props.onClick();
+  assert.deepEqual(formRoutes.splice(0), ['/submit/details?plan=free']);
+  assert.deepEqual(selected, []);
+  assert.equal(allowanceChecks, 0);
+  if (!user) continue;
+  slots = []; index = 0; effects = [];
+  const initial = freeGate();
+  assert.equal(initial.type, Arena);
+  assert.equal(initial.props.badgeRequired, null);
+  effects[0]()(); // Strict Mode cleanup before the real mount
+  effects[0]();
+  await new Promise(setImmediate);
+  assert.equal(allowanceChecks, 1);
+  index = 0; effects = [];
+  const form = freeGate();
+  assert.equal(form.type, Arena);
+  assert.equal(form.props.submissionPlan, 'free');
+  assert.equal(form.props.badgeRequired, user === 'used');
+}
 for (const card of services.props.children[1].props.children) {
   const button = card.props.children[5];
   assert.equal(button.type, 'button');

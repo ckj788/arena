@@ -131,6 +131,7 @@ assert.equal(rows.length, 1, 'concurrent duplicate creates only one profile');
 
 let authorized = false, invalidations = 0;
 const route = load('app/api/arena/products/route.ts', {
+  '@/lib/server/badgeReceipt': {},
   'next/server': { NextResponse: Response }, '@/lib/server/arenaAdmin': admin,
   '@/lib/server/productInput': input,
   '@/lib/server/auth': {

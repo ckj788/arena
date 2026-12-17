@@ -416,6 +416,8 @@ export function fromDbProduct(row: DatabaseRow): Product {
     screenshot: databaseString(row, `${DB_PREFIX}screenshot`) || undefined,
     screenshots: Array.isArray(row[`${DB_PREFIX}screenshots`]) ? (row[`${DB_PREFIX}screenshots`] as unknown[]).filter((value): value is string => typeof value === "string").slice(0, 5) : undefined,
     paidWebsiteLink: row[`${DB_PREFIX}paid_website_link`] === true,
+    verifiedBadge: row[`${DB_PREFIX}verified_badge`] === true,
+    websiteDofollow: typeof row[`${DB_PREFIX}website_dofollow`] === "boolean" ? row[`${DB_PREFIX}website_dofollow`] as boolean : undefined,
     submittedAt: databaseString(row, `${DB_PREFIX}submitted_at`, new Date(0).toISOString()),
     queueStatus: queueStatus === "active" || queueStatus === "completed" ? queueStatus : "waiting",
     votesCount: databaseNumber(row, `${DB_PREFIX}votes_count`),

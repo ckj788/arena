@@ -107,6 +107,7 @@ export function directoryCard(product: Product) {
     logo: trustedProductImageUrl(product.logo) || (product.logo?.length <= 8 ? product.logo : ""),
     category: product.category, categoryName: categoryLabel(product.category),
     website: publicHttpUrl(product.url), rel: productLinkRel(product),
+    ...(product.verifiedBadge && { verifiedBadge: true, websiteDofollow: product.websiteDofollow }),
     submittedAt: product.submittedAt, votesCount: product.votesCount,
   };
 }

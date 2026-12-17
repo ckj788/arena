@@ -1,6 +1,7 @@
 import { memo } from "react";
 import Link from "./NavigationLink";
 import ProductMark from "./ProductMark";
+import ProfileVerification from "./ProfileVerification";
 import { feedCategoryLabel } from "@/lib/productTaxonomy";
 import type { DirectoryBatch } from "@/lib/server/productDirectory";
 
@@ -19,6 +20,7 @@ function DirectoryCard({ product, eager }: { product: DirectoryItem; eager: bool
           <h3>
             <Link href={`/products/${encodeURIComponent(product.id)}`} prefetch={false} className="card-primary-link">
               {product.title}
+              {product.website && <ProfileVerification product={product} compact />}
             </Link>
           </h3>
           <p className="truncate">By {product.makerName}</p>

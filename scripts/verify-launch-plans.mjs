@@ -66,8 +66,7 @@ const detailsPage = load('app/submit/details/page.tsx', {
   './FreeListingGate': { default: () => null },
 });
 const freeElement = await detailsPage.default({ searchParams: Promise.resolve({ plan: 'free' }) });
-assert.equal(freeElement.props.children.props.submissionPlan, 'free');
-assert.equal(freeElement.props.children.props.initialProducts.length, 0);
+assert.equal(freeElement.props.choseBadge, undefined, 'No query parameter is needed to open the free form');
 for (const plan of ['starter', 'growth', 'pro']) await assert.rejects(detailsPage.default({ searchParams: Promise.resolve({ plan }) }), new RegExp(`REDIRECT:/submit/checkout\\?plan=${plan}`));
 const paidElement = await detailsPage.default({ searchParams: Promise.resolve({ order: '11111111-1111-4111-8111-111111111111' }) });
 assert.equal(paidElement.props.orderId, '11111111-1111-4111-8111-111111111111');

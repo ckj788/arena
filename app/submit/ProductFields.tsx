@@ -322,7 +322,7 @@ export default function ProductFields({ fields, editing = false, normalizedProdu
         <div className="text-left flex-1">
           <span className="text-[9px] font-mono text-zinc-500 uppercase block mb-0.5">Image Specs</span>
           <p className="text-[10px] text-zinc-500 leading-normal">
-            PNG, JPG, or WebP image. If skipped, default 🚀 rocket booster is used.
+            PNG, JPG, or WebP image.
           </p>
         </div>
       </div>

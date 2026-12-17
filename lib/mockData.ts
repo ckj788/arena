@@ -14,6 +14,8 @@ export interface Product {
   screenshots?: string[];
   submittedAt: string;
   paidWebsiteLink?: boolean;
+  verifiedBadge?: boolean;
+  websiteDofollow?: boolean;
   queueStatus: "waiting" | "active" | "completed";
   votesCount: number;
   creatorUsername?: string;

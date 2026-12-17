@@ -1,7 +1,7 @@
 import type { Product } from "./mockData";
 
 export const DUPLICATE_PRODUCT_MESSAGE = "This website has already been submitted to Indie Clash.";
-export const FREE_LISTING_USED_MESSAGE = "Your account has used its free product listing. Choose an additional listing or a promotion plan.";
+export const FREE_LISTING_USED_MESSAGE = "Your first listing is in use. Verify the badge to publish for free or change plans to skip it for $5.99.";
 
 /** Host identity, not a substring match: hosted subdomains remain independent. */
 export function productDomainKey(value: string): string {
@@ -32,9 +32,10 @@ export function isVisibleProduct(product: Product): boolean {
   return product.moderationStatus !== "restricted";
 }
 
-export function productLinkRel(product: Pick<Product, "moderationStatus" | "paidWebsiteLink">, placement?: "profile-website"): string {
-  const paidWebsite = placement === "profile-website" && product.paidWebsiteLink === true;
-  return product.moderationStatus !== "restricted" && paidWebsite
+export function productLinkRel(product: Pick<Product, "moderationStatus" | "paidWebsiteLink" | "verifiedBadge" | "websiteDofollow">, placement?: "profile-website"): string {
+  const followed = placement === "profile-website" &&
+    (product.websiteDofollow ?? (product.paidWebsiteLink === true || product.verifiedBadge === true));
+  return product.moderationStatus !== "restricted" && followed
     ? "noopener noreferrer"
     : "ugc nofollow noopener noreferrer";
 }

@@ -2,7 +2,7 @@ import { authenticatedJson } from "./arenaApi";
 import type { SubmissionPlanId } from "./submissionPlans";
 
 type Checkout = { userId: string; orderId: string; sessionId?: string; url: string };
-type Attempt = { requestId: string; startedAt: number; requested?: boolean; promise?: Promise<Checkout>; result?: Checkout };
+type Attempt = { requestId: string; startedAt: number; snapshot?: string; requested?: boolean; promise?: Promise<Checkout>; result?: Checkout };
 const attempts = new Map<string, Attempt>();
 export const CHECKOUT_PREPARATION_LIFETIME = 15 * 60_000;
 
@@ -14,11 +14,12 @@ function requestId() {
 
 // Share in-flight work across Strict Mode/remounts. Account-scoped and memory
 // only, so a reload after changing deployment configuration gets fresh URLs.
-export function prepareCheckout(userId: string, plan: SubmissionPlanId) {
+export function prepareCheckout(userId: string, plan: SubmissionPlanId, product?: object) {
   const key = `${userId}:${plan}`;
+  const snapshot = product && JSON.stringify(product);
   let attempt = attempts.get(key);
-  if (!attempt || Date.now() - attempt.startedAt >= CHECKOUT_PREPARATION_LIFETIME) {
-    attempt = { requestId: requestId(), startedAt: Date.now() };
+  if (!attempt || attempt.snapshot !== snapshot || Date.now() - attempt.startedAt >= CHECKOUT_PREPARATION_LIFETIME) {
+    attempt = { requestId: requestId(), startedAt: Date.now(), snapshot };
     attempts.set(key, attempt);
   }
   if (attempt.result) return Promise.resolve(attempt.result);
@@ -26,7 +27,7 @@ export function prepareCheckout(userId: string, plan: SubmissionPlanId) {
   const current = attempt;
   const resume = current.requested === true;
   current.requested = true;
-  current.promise = authenticatedJson<Checkout>("/api/payments/checkout", { plan, requestId: current.requestId, resume })
+  current.promise = authenticatedJson<Checkout>("/api/payments/checkout", { plan, requestId: current.requestId, resume, product })
     .then(result => {
       if (result.userId !== userId) throw new Error("Your account changed. Reload payment options.");
       current.result = result;

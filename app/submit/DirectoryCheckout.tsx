@@ -6,36 +6,36 @@ import type { SubmissionPlanId } from "@/lib/submissionPlans";
 import { consumePreparedCheckout, prepareCheckout } from "@/lib/preparedCheckout";
 import { useSubmissionAccess } from "@/app/components/SubmissionAccess";
 
-type Selection = { userId: string; plan: SubmissionPlanId };
+type BeforeRedirect = (userId: string, orderId: string) => void;
+type Selection = { userId: string; plan: SubmissionPlanId; beforeRedirect?: BeforeRedirect; product?: object };
 
 export function useDirectoryCheckout() {
   const { status, userId, requestSubmission } = useSubmissionAccess();
   const [selection, setSelection] = useState<Selection | null>(null);
   const [failure, setFailure] = useState<(Selection & { message: string }) | null>(null);
 
+  if (selection && (status !== "signed-in" || selection.userId !== userId)) setSelection(null);
+
   useEffect(() => {
-    if (!selection) return;
-    if (status !== "signed-in" || selection.userId !== userId) {
-      setSelection(null);
-      return;
-    }
+    if (!selection || status !== "signed-in" || selection.userId !== userId) return;
     let active = true;
     const { plan } = selection;
-    prepareCheckout(userId, plan).then(result => {
+    prepareCheckout(userId, plan, selection.product).then(result => {
       if (!active) return;
+      selection.beforeRedirect?.(userId, result.orderId);
       setSelection(null);
       if (result.sessionId) rememberCheckout(userId, result.orderId, result.sessionId);
       window.location.assign(result.url);
       consumePreparedCheckout(userId, plan);
     }).catch(error => {
       if (!active) return;
-      setFailure({ ...selection, message: error instanceof Error ? error.message : "Could not open checkout. Please try again." });
+      setFailure({ userId, plan, message: error instanceof Error ? error.message : "Could not open checkout. Please try again." });
       setSelection(null);
     });
     return () => { active = false; };
   }, [selection, status, userId]);
 
-  function forPlan(plan: SubmissionPlanId) {
+  function forPlan(plan: SubmissionPlanId, beforeRedirect?: BeforeRedirect, product?: object) {
     return {
       busy: selection?.plan === plan,
       disabled: status === "checking" || selection !== null,
@@ -44,7 +44,7 @@ export function useDirectoryCheckout() {
         if (selection || status === "checking") return;
         if (status !== "signed-in" || !userId) return requestSubmission(`/submit?plan=${plan}`);
         setFailure(null);
-        setSelection({ userId, plan });
+        setSelection({ userId, plan, beforeRedirect, product });
       },
     };
   }

@@ -96,7 +96,7 @@ export interface NewProductInput {
   feedbackRequest: string;
 }
 
-async function assertUniqueProductDomain(client: SupabaseClient, url: string, exceptId?: string): Promise<void> {
+export async function assertUniqueProductDomain(client: SupabaseClient, url: string, exceptId?: string): Promise<void> {
   const host = productDomainKey(url);
   if (!host) throw new HttpError(400, "Product URL must contain a valid public domain.");
   let query = client
@@ -159,14 +159,19 @@ export function buildProductForUser(user: Pick<User, "id"> & Partial<Pick<User, 
   };
 }
 
-export async function createProductForUser(user: User, input: NewProductInput): Promise<Product> {
+export async function createProductForUser(user: User, input: NewProductInput, verifiedAt: string | null = null): Promise<Product> {
   const client = getAdminClient("listing");
   await assertUniqueProductDomain(client, input.url);
   const id = await uniqueProductSlug(client, normalizeSlug(input.url, input.title));
   const product = buildProductForUser(user, input, id);
+  const row = toDbProduct(product);
+  if (verifiedAt) {
+    row[DB_PREFIX + "verified_badge"] = true;
+    row[DB_PREFIX + "badge_verified_at"] = verifiedAt;
+  }
   const { data, error } = await client
     .from(`${DB_PREFIX}products`)
-    .insert(toDbProduct(product))
+    .insert(row)
     .select("*")
     .single();
   // Another request can submit the same domain after the initial check. The

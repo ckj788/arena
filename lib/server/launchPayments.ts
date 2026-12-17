@@ -6,12 +6,14 @@ import { DB_PREFIX } from "@/lib/supabaseClient";
 import { getSubmissionPlan } from "@/lib/submissionPlans";
 import { getAdminClient, HttpError } from "./auth";
 import { parseProductInput } from "./productInput";
-import { buildProductForUser } from "./arenaAdmin";
+import { assertUniqueProductDomain, buildProductForUser } from "./arenaAdmin";
+import { invalidateProductCatalogue } from "./cache";
 import { toDbProduct } from "@/lib/arenaStore";
 import { checkoutBaseUrl, getStripe, stripeMode, STRIPE_APPLICATION } from "./stripe";
 import { isCheckoutSessionId, validatePaidPaymentLink } from "./paymentLinks";
 
 const ordersTable = `${DB_PREFIX}launch_orders`;
+const listingDrafts = `${DB_PREFIX}listing_checkout_drafts`;
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function orderLiveMode() {
@@ -55,7 +57,8 @@ export function parseCheckoutInput(body: unknown) {
     if (age < -300_000) throw new HttpError(400, "Your device clock is ahead. Check it and retry.");
     if (age >= 23 * 3600_000) throw new HttpError(410, "This checkout attempt has ended. Check your Dashboard before starting another payment.");
   }
-  return { requestId, plan, amount, hash, payBeforeOrder, resume: value.resume === true };
+  const listing = plan.id === "slot" && payBeforeOrder ? parseProductInput(value.product) : undefined;
+  return { requestId, plan, amount, hash, payBeforeOrder, listing, resume: value.resume === true };
 }
 
 export async function listingRequiresPayment(userId: string) {
@@ -96,6 +99,27 @@ export async function consumeLaunchRateLimit(client: SupabaseClient, action: "ch
   databaseFailure("check payment request limit", error);
 }
 
+// Preserve the paid-only orders table. An abandoned checkout never becomes an order.
+async function stageListing(orderId: string, userId: string, product: ReturnType<typeof parseProductInput>) {
+  const client = getAdminClient("listing");
+  await assertUniqueProductDomain(client, product.url);
+  const livemode = orderLiveMode();
+  const productHash = createHash("sha256").update(JSON.stringify(product)).digest("hex");
+  const { error } = await client.from(listingDrafts).insert({
+    order_id: orderId, user_id: userId, livemode, product, product_hash: productHash,
+  });
+  // During a rolling deployment the original tab still has a per-order copy.
+  if (error?.code === "PGRST205" || error?.code === "42P01") return;
+  if (error?.code === "23505") {
+    const existing = await client.from(listingDrafts).select("product_hash")
+      .eq("order_id", orderId).eq("user_id", userId).eq("livemode", livemode).maybeSingle();
+    if (existing.error) databaseFailure("check listing snapshot", existing.error);
+    if (existing.data?.product_hash !== productHash) throw new HttpError(409, "The listing changed. Start a new checkout.");
+  } else if (error) databaseFailure("save listing snapshot", error);
+  // Remove abandoned checkouts after the Stripe session and retry window.
+  await client.from(listingDrafts).delete().lt("created_at", new Date(Date.now() - 7 * 86400_000).toISOString());
+}
+
 export async function createLaunchCheckout(user: Pick<User, "id" | "email">, input: ReturnType<typeof parseCheckoutInput>) {
   const stripe = getStripe();
   const base = checkoutBaseUrl();
@@ -103,6 +127,7 @@ export async function createLaunchCheckout(user: Pick<User, "id" | "email">, inp
   if (input.payBeforeOrder) {
     // Stable across retries, unique to the authenticated owner and attempt.
     const orderId = checkoutOrderId(user.id, input.requestId);
+    if (input.listing) await stageListing(orderId, user.id, input.listing);
     const created = await openStripeCheckout(stripe, user, input, orderId, base);
     const session = input.resume ? await stripe.checkout.sessions.retrieve(created.id) : created;
     if (session.status === "complete") return { orderId, sessionId: session.id, url: `${base}/submit/result?order=${orderId}&session_id=${session.id}` };
@@ -156,7 +181,7 @@ function openStripeCheckout(stripe: Stripe, user: Pick<User, "id" | "email">, in
       ...(input.payBeforeOrder ? { request_id: input.requestId, input_hash: input.hash } : {}) },
     payment_intent_data: { metadata: { application: STRIPE_APPLICATION, order_id: orderId } },
     success_url: `${base}/submit/result?order=${orderId}&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${base}/submit?plan=${input.plan.id}&checkout=cancelled`,
+    cancel_url: input.plan.id === "slot" ? `${base}/submit/details?plan=free` : `${base}/submit?plan=${input.plan.id}&checkout=cancelled`,
   }, { idempotencyKey: `launch-order:${orderId}` });
 }
 
@@ -169,6 +194,27 @@ async function recordPaidCheckout(session: Stripe.Checkout.Session, reference: R
     p_request_id: reference.requestId, p_input_hash: reference.inputHash,
   });
   if (error) databaseFailure("record paid payment link", error);
+  if (reference.plan === "slot") await publishStagedListing(reference.orderId, reference.userId);
+}
+
+async function publishStagedListing(orderId: string, userId: string) {
+  const client = getAdminClient();
+  const draft = () => client.from(listingDrafts);
+  const livemode = orderLiveMode();
+  const { data, error } = await draft().select("product")
+    .eq("order_id", orderId).eq("user_id", userId).eq("livemode", livemode).maybeSingle();
+  if (error?.code === "PGRST205" || error?.code === "42P01") return;
+  if (error) databaseFailure("load listing snapshot", error);
+  if (!data) return;
+  try {
+    const published = await saveLaunchDetails(userId, orderId, { product: data.product });
+    invalidateProductCatalogue(published.productId);
+  } catch (failure) {
+    // A conflicting domain can be corrected from the existing paid order.
+    // Transient errors are retried by Stripe, never by charging again.
+    if (!(failure instanceof HttpError) || failure.status >= 500) throw failure;
+  }
+  await draft().delete().eq("order_id", orderId).eq("user_id", userId).eq("livemode", livemode);
 }
 
 export async function reconcilePaymentLink(userId: string, orderId: string, sessionId: unknown) {

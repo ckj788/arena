@@ -1,0 +1,74 @@
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 120px;
+  min-height: 42px;
+  background: #fff;
+  color: #342b1e;
+  border: 1px solid #cdbda6;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.action:enabled:hover { border-color: #96602c; }
+.action[aria-busy="true"] { cursor: progress; }
+.action[data-verified="true"] {
+  background: #087354;
+  color: white;
+  border-color: #087354;
+  opacity: 1;
+  cursor: default;
+}
+
+.checklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 252px), 1fr));
+  gap: 9px 18px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid #e6dbca;
+  font-size: 12px;
+  line-height: 18px;
+  color: #655e55;
+}
+
+.checklist li { display: flex; align-items: center; gap: 8px; }
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ede7de;
+}
+
+[data-state="unknown"] .icon::after { content: ""; width: 7px; height: 1px; background: #847665; }
+[data-state="pending"] .icon { border: 2px solid #eadfce; border-top-color: #9a652a; background: transparent; }
+[data-state="pass"] .icon { background: #d9f2e6; color: #07664b; }
+.checklist [data-state="fail"] { color: #a12b25; font-weight: 500; }
+[data-state="fail"] .icon { background: #fbe1dc; }
+
+@media (max-width: 639px) {
+  .action { width: 100%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .action { transition: background-color 220ms, border-color 220ms, color 220ms; }
+  .action[data-verified="true"] { animation: confirm 420ms ease-out; }
+  .action[data-verified="true"] path { stroke-dasharray: 18; animation: draw 320ms ease-out; }
+  .checklist { animation: reveal 200ms ease-out; }
+  [data-state="pending"] .icon { animation: spin 1s linear infinite; }
+  [data-state="pass"] .icon, [data-state="fail"] .icon { animation: reveal 240ms ease-out; }
+}
+
+@keyframes confirm {
+  30% { transform: scale(.96); }
+  65% { transform: scale(1.035); box-shadow: 0 0 0 5px #08735416; }
+}
+@keyframes draw { from { stroke-dashoffset: 18; } to { stroke-dashoffset: 0; } }
+@keyframes reveal { from { opacity: 0; transform: translateY(4px); } }
+@keyframes spin { to { transform: rotate(360deg); } }

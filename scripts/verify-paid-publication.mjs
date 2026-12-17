@@ -37,6 +37,15 @@ try {
       shipandbattle_exposure_status text, shipandbattle_moderation_status text, shipandbattle_link_trust text
     );`);
   await db.query('INSERT INTO auth.users VALUES ($1),($2)', [owner, other]);
+  const checkoutSchema = fs.readFileSync('lib/migrations/20261216_listing_checkout_drafts.sql', 'utf8');
+  await db.exec(checkoutSchema);
+  await db.exec(checkoutSchema);
+  for (const role of ['anon','authenticated','service_role']) {
+    for (const permission of ['SELECT','INSERT','DELETE']) {
+      const permissionResult = await db.query("SELECT has_table_privilege($1, 'public.shipandbattle_listing_checkout_drafts', $2) AS allowed", [role, permission]);
+      assert.equal(permissionResult.rows[0].allowed, role === 'service_role');
+    }
+  }
   const safety = fs.readFileSync('lib/migrations/20260919_product_safety.sql', 'utf8');
   await db.exec(safety.slice(0, safety.indexOf('CREATE TABLE IF NOT EXISTS public.shipandbattle_product_reports')) + 'COMMIT;');
   for (const file of ['20261027_launch_payments.sql', '20261031_confirmation_emails.sql', '20261104_paid_only_launch_orders.sql', '20261108_paid_product_profiles.sql', '20261108_paid_product_profiles.sql']) {
@@ -163,13 +172,13 @@ try {
   await assert.rejects(freeInsert('second-lifetime-free', newUser), limited);
   const slot = await order(newUser);
   await db.query("UPDATE shipandbattle_launch_orders SET plan='slot', amount_total=599, livemode=true WHERE id=$1", [slot]);
-  const useSlot = slug => {
+  const submitSlot = slug => {
     const url = 'https://' + slug + '.example';
     return submit(slot, newUser, { ...input, url }, {}, { ...profile(url), shipandbattle_creator_uid: newUser }, true);
   };
-  await assert.rejects(useSlot('first-lifetime-free'), error => error.code === 'IC002');
-  const slotId = (await useSlot('slot-profile')).rows[0].id;
-  assert.equal((await useSlot('another-profile')).rows[0].id, slotId);
+  await assert.rejects(submitSlot('first-lifetime-free'), error => error.code === 'IC002');
+  const slotId = (await submitSlot('slot-profile')).rows[0].id;
+  assert.equal((await submitSlot('another-profile')).rows[0].id, slotId);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM shipandbattle_confirmation_emails WHERE order_id=$1',[slot])).rows[0].n, 0);
   const requiresPayment = async id => (await db.query('SELECT shipandbattle_listing_requires_payment($1) AS used', [id])).rows[0].used;
   const followed = async id => (await db.query('SELECT shipandbattle_paid_website_link AS benefit FROM shipandbattle_public_products WHERE shipandbattle_id=$1', [id])).rows[0].benefit;
@@ -212,5 +221,88 @@ try {
   await assert.rejects(freeInsert('no-live-benefit', sandboxOwner), limited);
   await db.exec("RESET ROLE");
   assert.equal(await followed('sandbox-promote-extra'), false);
+  await db.exec(fs.readFileSync('lib/migrations/20261214_verified_badges.sql', 'utf8'));
+  const extraListings = fs.readFileSync('lib/migrations/20261214_verified_badges_extra_listings.sql', 'utf8');
+  const snapshot = async () => Promise.all([
+    'shipandbattle_products', 'shipandbattle_public_products', 'shipandbattle_launch_orders',
+    'shipandbattle_promote_accounts', 'shipandbattle_free_listing_claims', 'shipandbattle_paid_profile_links',
+  ].map(async table => (await db.query('SELECT * FROM ' + table + ' ORDER BY 1')).rows));
+  const history = await snapshot();
+  await db.exec(extraListings);
+  await db.exec(extraListings);
+  assert.deepEqual(await snapshot(), history, 'Applying the follow-up twice leaves all existing products and benefits untouched');
+  const manualReview = fs.readFileSync('lib/migrations/20261215_badge_review.sql', 'utf8');
+  await db.exec(manualReview);
+  await db.exec(manualReview);
+  const upgraded = await snapshot();
+  assert.deepEqual(upgraded.slice(2), history.slice(2), 'No changes to existing orders or benefits');
+  assert.equal(upgraded[0].length, history[0].length);
+  assert.equal(upgraded[1].length, history[1].length);
+  for (const row of upgraded[1]) assert.equal(row.shipandbattle_website_dofollow, row.shipandbattle_paid_website_link);
+  const badgeInsert = (id, user) => db.query(
+    'INSERT INTO shipandbattle_products(shipandbattle_id,shipandbattle_title,shipandbattle_url,shipandbattle_creator_uid,shipandbattle_verified_badge,shipandbattle_badge_verified_at) VALUES ($1,$1,$2,$3,true,now())',
+    [id, 'https://' + id + '.example', user]);
+  const badgeOf = async id => (await db.query('SELECT shipandbattle_verified_badge AS badge FROM shipandbattle_public_products WHERE shipandbattle_id=$1', [id])).rows[0].badge;
+  const plainFirst = randomUUID(), badgeFirst = randomUUID(), promoteFirst = randomUUID();
+  await db.query('INSERT INTO auth.users VALUES ($1),($2),($3)', [plainFirst, badgeFirst, promoteFirst]);
+  await assert.rejects(badgeInsert('untrusted-extra', dstOwner), limited);
+  await db.exec('SET ROLE service_role');
+  await freeInsert('plain-first', plainFirst);
+  await badgeInsert('badge-first', badgeFirst);
+  for (const [i, user] of [plainFirst, badgeFirst, dstOwner].entries()) {
+    assert.equal(await requiresPayment(user), true);
+    await assert.rejects(freeInsert('plain-second-' + i, user), limited);
+    await badgeInsert('extra-badge-' + i, user);
+    await badgeInsert('third-badge-' + i, user);
+    await assert.rejects(freeInsert('plain-fourth-' + i, user), limited);
+  }
+  await db.exec('RESET ROLE');
+  assert.equal(await badgeOf('plain-first'), false);
+  assert.equal(await badgeOf('badge-first'), true);
+  for (let i = 0; i < 3; i++) {
+    assert.equal(await badgeOf('extra-badge-' + i), true);
+    assert.equal(await followed('extra-badge-' + i), false, 'A badge is not a paid benefit');
+  }
+  const extraOrder = await order(plainFirst);
+  await db.query("UPDATE shipandbattle_launch_orders SET plan='slot',amount_total=599,livemode=true WHERE id=$1", [extraOrder]);
+  const extraUrl = 'https://paid-extra.example';
+  const paidExtra = (await submit(extraOrder, plainFirst, { ...input, url: extraUrl }, {}, { ...profile(extraUrl), shipandbattle_creator_uid: plainFirst }, true)).rows[0].id;
+  assert.equal(await followed(paidExtra), true);
+  assert.equal(await badgeOf(paidExtra), false);
+  assert.equal(await requiresPayment(plainFirst), true);
+  const setLink = (id, mode) => db.query('UPDATE shipandbattle_products SET shipandbattle_link_mode=$2 WHERE shipandbattle_id=$1', [id,mode]);
+  const getLink = async id => (await db.query('SELECT shipandbattle_website_dofollow AS enabled FROM shipandbattle_public_products WHERE shipandbattle_id=$1', [id])).rows[0].enabled;
+  const originalBenefits = (await snapshot()).slice(2);
+  for (const [id, automatic] of [['plain-first',false], ['badge-first',true], [paidExtra,true]]) {
+    assert.equal(await getLink(id), automatic);
+    await setLink(id,'nofollow');
+    assert.equal(await getLink(id), false);
+    await setLink(id,'dofollow');
+    assert.equal(await getLink(id), true);
+    await setLink(id,'auto');
+    assert.equal(await getLink(id), automatic);
+  }
+  assert.equal(await badgeOf('badge-first'),true);
+  assert.ok((await db.query("SELECT shipandbattle_badge_verified_at FROM shipandbattle_products WHERE shipandbattle_id='badge-first'")).rows[0].shipandbattle_badge_verified_at);
+  assert.deepEqual((await snapshot()).slice(2),originalBenefits);
+  console.log('PASS: manual overrides and auto restoration preserve badge records, orders, claims and paid benefits.');
+  await assert.rejects(freeInsert('slot-does-not-unlock', plainFirst), limited);
+  await verifyPaid(promoteFirst, 'promoted-listing');
+  await db.exec('SET ROLE service_role');
+  for (const [i, user] of [newUser, promoteFirst].entries()) {
+    assert.equal(await requiresPayment(user), false);
+    await freeInsert('unlimited-plain-' + i, user);
+    await badgeInsert('unlimited-badge-' + i, user);
+    await freeInsert('unlimited-again-' + i, user);
+  }
+  await db.exec('RESET ROLE');
+  for (let i = 0; i < 2; i++) {
+    assert.equal(await badgeOf('unlimited-plain-' + i), false);
+    assert.equal(await badgeOf('unlimited-badge-' + i), true);
+    assert.equal(await followed('unlimited-again-' + i), false);
+    assert.equal(await badgeOf('unlimited-again-' + i), false);
+  }
+  assert.equal((await db.query('SELECT * FROM shipandbattle_free_listing_claims WHERE user_id=$1', [promoteFirst])).rows.length, 0);
+  console.log('PASS: no historical changes, first claim with/without badge, verified extras, $5.99 slots and optional badges after Promote.');
   console.log('PASS: shared real product mapping, atomic publication/order/email, private paid-only RPC, repeat submission, owned-domain reuse, foreign ownership denial, slug collisions and rollback.');
 } finally { await db.close(); }

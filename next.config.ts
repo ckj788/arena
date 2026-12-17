@@ -8,6 +8,10 @@ const analyticsOrigins = tagManagerOrigin
   : "";
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core", "sharp"],
+  outputFileTracingIncludes: {
+    "/api/arena/badge": ["./node_modules/@sparticuz/chromium/bin/**", "./public/featured-on-indie-clash*.svg"],
+  },
   // Keep explicit, local-only fixture tests out of the normal dev/build cache.
   distDir: process.env.INDIECLASH_SAFETY_FIXTURE === "1" ? ".next-fixture" : ".next",
   // Recompile production assets instead of restoring stale Turbopack CSS output.

@@ -12,11 +12,16 @@ import { DUPLICATE_PRODUCT_MESSAGE, findProductWithSameDomain } from "@/lib/prod
 import { normalizeProductWebsite } from "@/lib/productWebsite";
 import { OAUTH_RESTORE_EVENT } from "@/lib/browserOAuth";
 import useProductFields from "./useProductFields";
+import type { BadgeCheck } from "./FeaturedBadge";
+import { badgeIssues, isHostedBadgeUrl } from "@/lib/featuredBadge";
+import { useDirectoryCheckout } from "./DirectoryCheckout";
+import { useSubmissionAccess } from "@/app/components/SubmissionAccess";
 
 export const OAUTH_SUBMIT_DRAFT_KEY = "indieclash_oauth_submit_draft_v1";
 
 interface Options {
   submissionPlan: SubmissionPlanId | undefined;
+  badgeRequired: boolean | null;
   paidOrderId: string | undefined;
   initialSubmissionDraft: Record<string, unknown> | null | undefined;
   userLoggedIn: boolean;
@@ -35,13 +40,15 @@ interface Options {
 }
 
 export default function useProductSubmission({
-  submissionPlan, paidOrderId, initialSubmissionDraft, userLoggedIn, mockUserTwitter, userSupabaseId,
+  submissionPlan, badgeRequired, paidOrderId, initialSubmissionDraft, userLoggedIn, mockUserTwitter, userSupabaseId,
   products, setProducts, retryOwnership, syncCloudData, isSyncLockedRef, publicRevisionRef,
   setIsAuthOpen, synthClick, pushToast, onPublished,
 }: Options) {
   const router = useRouter();
+  const { userId: accountId } = useSubmissionAccess();
   const selectedSubmissionPlan = getSubmissionPlan(submissionPlan);
   const isSubmissionPage = Boolean(selectedSubmissionPlan);
+  const submissionUserId = isSubmissionPage ? accountId : null;
   const isPaidSubmission = Boolean(selectedSubmissionPlan?.price);
   const submissionDraftKey = paidOrderId ? `${SUBMISSION_PAGE_DRAFT_KEY}:${paidOrderId}` : SUBMISSION_PAGE_DRAFT_KEY;
   const submitDialogRef = useRef<HTMLDivElement | null>(null);
@@ -74,6 +81,12 @@ export default function useProductSubmission({
     preparingScreenshot,
   } = fields;
   const normalizedProductUrl = normalizeProductWebsite(newUrl);
+  const [badgeState, setBadgeState] = useState<BadgeCheck | null>(null);
+  const badgeKey = JSON.stringify([userSupabaseId, normalizedProductUrl]);
+  if (badgeState && (badgeState.key !== badgeKey || !isSubmitOpen || editingProduct || isPaidSubmission)) {
+    setBadgeState(null);
+  }
+  const badgeCheck = !editingProduct && !isPaidSubmission && badgeState?.key === badgeKey ? badgeState : undefined;
   const duplicateProduct = useMemo(
     () => !editingProduct && normalizedProductUrl ? findProductWithSameDomain(products, normalizedProductUrl) : undefined,
     [products, normalizedProductUrl, editingProduct],
@@ -97,6 +110,11 @@ export default function useProductSubmission({
       return false;
     }
   };
+
+  const checkout = useDirectoryCheckout();
+  const [preparingSlot, setPreparingSlot] = useState(false);
+  const slotOption = checkout.forPlan("slot");
+  const slot = { ...slotOption, busy: preparingSlot || slotOption.busy };
 
   const uploadSubmissionImages = async (draft: { logo: string; screenshot: string[] }) => {
     const results = await Promise.allSettled([draft.logo, ...draft.screenshot].map(uploadArenaLogo));
@@ -160,7 +178,19 @@ export default function useProductSubmission({
     const shouldSignIn = params.get("signin") === "1";
     const shouldRestoreConsole = params.get("view") === "console";
     let savedDraft: string | null = null;
-    try { savedDraft = sessionStorage.getItem(isSubmissionPage ? submissionDraftKey : OAUTH_SUBMIT_DRAFT_KEY); } catch { /* Storage may be restricted. */ }
+    try {
+      savedDraft = sessionStorage.getItem(isSubmissionPage ? submissionDraftKey : OAUTH_SUBMIT_DRAFT_KEY);
+      if (isSubmissionPage && savedDraft) {
+        const local = JSON.parse(savedDraft);
+        if (local?.slotOwner && local.slotOwner !== submissionUserId) savedDraft = null;
+        else if (!paidOrderId && local?.slotOrderId) {
+          savedDraft = sessionStorage.getItem(`${SUBMISSION_PAGE_DRAFT_KEY}:${local.slotOrderId}`);
+        } else if (paidOrderId && local?.slotOwner) {
+          const resume = JSON.parse(sessionStorage.getItem(SUBMISSION_PAGE_DRAFT_KEY) || "null");
+          if (resume?.slotOrderId === paidOrderId) sessionStorage.removeItem(SUBMISSION_PAGE_DRAFT_KEY);
+        }
+      }
+    } catch { /* Storage may be restricted. */ }
     let restoredDraft: Record<string, unknown> | null = initialSubmissionDraft ?? null;
 
     if (!restoredDraft && savedDraft) {
@@ -232,9 +262,10 @@ export default function useProductSubmission({
       if (restoreTimer !== undefined) window.clearTimeout(restoreTimer);
       window.removeEventListener(OAUTH_RESTORE_EVENT, restoreUi);
     };
-  }, [initialSubmissionDraft, isSubmissionPage, paidOrderId, router, submissionDraftKey, setIsAuthOpen]);
+  }, [initialSubmissionDraft, isSubmissionPage, paidOrderId, router, submissionDraftKey, submissionUserId, setIsAuthOpen]);
 
   const resetProductForm = () => {
+    setBadgeState(null);
     setNewTitle("");
     setNewTagline("");
     setNewUrl("");
@@ -296,10 +327,18 @@ export default function useProductSubmission({
   }
 
   // Onboard Submission
-  const handleSubmitProduct = async (e: React.FormEvent) => {
+  const handleSubmitProduct = async (e: React.FormEvent, payForListing = false) => {
     e.preventDefault();
-    if (submitPendingRef.current || preparingScreenshot) return;
+    if (badgeRequired === null || submitPendingRef.current || preparingScreenshot || badgeCheck?.pending || slot.busy) return;
+    if (payForListing && (!badgeRequired || editingProduct || submissionPlan !== "free" || slot.disabled)) return;
     setSubmitError(null);
+    if (!editingProduct && !isPaidSubmission) {
+      if (newTitle.trim().length < 2) { setSubmitError("Please enter a product title of at least 2 characters."); return; }
+      if (newTagline.trim().length < 10) { setSubmitError("Please enter a tagline of at least 10 characters."); return; }
+      if (!normalizedProductUrl || normalizedProductUrl.length > 500) { setSubmitError("Please enter a valid public website URL, such as https://example.com."); return; }
+      if (duplicateProduct) { setSubmitError(DUPLICATE_PRODUCT_MESSAGE); return; }
+      if (newDescription.trim().length < 80) { setSubmitError("Please describe the product in at least 80 characters so visitors can understand what makes it useful."); return; }
+    }
     if (!editingProduct && !newCategory) { setSubmitError("Please choose a primary category."); return; }
     if (newPricingModel === "unspecified") { setSubmitError("Please choose a pricing model."); return; }
     if (!editingProduct && !newMaker.trim()) { setSubmitError("Please enter the maker name."); return; }
@@ -345,21 +384,7 @@ export default function useProductSubmission({
       setIsAuthOpen(true);
       return;
     }
-    if (!editingProduct && (!newTitle || !newTagline || !newUrl || !newDescription)) {
-      const message = "Please fill in the title, tagline, URL, and description.";
-      synthClick(150, "sawtooth", 0.12);
-      setSubmitError(message);
-      return;
-    }
-    if (!editingProduct && !normalizedProductUrl) {
-      setSubmitError("Please enter a valid public website URL, such as https://example.com.");
-      return;
-    }
-    if (duplicateProduct) {
-      setSubmitError(DUPLICATE_PRODUCT_MESSAGE);
-      return;
-    }
-    if (newDescription.trim().length < 80) {
+    if (editingProduct && newDescription.trim().length < 80) {
       setSubmitError("Please describe the product in at least 80 characters so visitors can understand what makes it useful.");
       return;
     }
@@ -373,6 +398,51 @@ export default function useProductSubmission({
     const pricingDetails = pricingDraft ? normalizeProductPricing(pricingDraft) : null;
 
     const normalizedUrl = normalizedProductUrl ?? newUrl;
+    const platforms = newPlatforms.split(",").map(item => item.trim()).filter(Boolean);
+    if (!editingProduct && (platforms.length > 8 || platforms.some(item => item.length > 40))) {
+      setSubmitError("Include up to 8 platforms, each with no more than 40 characters.");
+      return;
+    }
+    if (!editingProduct && newTwitter.trim().replace(/^@/, "").length > 49) {
+      setSubmitError("Please enter a Twitter handle of 50 characters or fewer, including @.");
+      return;
+    }
+    if (payForListing) {
+      submitPendingRef.current = true;
+      setPreparingSlot(true);
+      try {
+        const draft = productFormDraft();
+        const images = await uploadSubmissionImages(draft);
+        const product = {
+          title: newTitle, tagline: newTagline, url: normalizedUrl, description: newDescription,
+          makerName: newMaker.trim(), makerTwitter: newTwitter.trim() || "@anonymous",
+          logo: images.logo, screenshots: images.screenshot, category: newCategory, pricingModel: newPricingModel,
+          pricingDetails, platforms, targetAudience: newTargetAudience, makerStory: newMakerStory, feedbackRequest: newFeedbackRequest,
+        };
+        checkout.forPlan("slot", (owner, orderId) => {
+          if (owner !== userSupabaseId || !orderId) throw new Error("Your account changed. Refresh this page before continuing.");
+          // Only this order may publish this snapshot. Cancellation restores the editable fields.
+          try {
+            sessionStorage.setItem(`${SUBMISSION_PAGE_DRAFT_KEY}:${orderId}`, JSON.stringify({
+              ...draft, ...images, slotOwner: owner, slotOrderId: orderId, plan: "slot", publishOnPayment: product,
+            }));
+            sessionStorage.setItem(SUBMISSION_PAGE_DRAFT_KEY, JSON.stringify({ slotOwner: owner, slotOrderId: orderId }));
+          } catch {
+            throw new Error("Couldn’t save your details for checkout. Free up browser storage and try again.");
+          }
+        }, product).start();
+      } catch (failure) {
+        setSubmitError(failure instanceof Error ? failure.message : "Could not prepare your listing. Please retry.");
+      } finally {
+        submitPendingRef.current = false;
+        setPreparingSlot(false);
+      }
+      return;
+    }
+    if (badgeRequired && !badgeCheck?.proof) {
+      setSubmitError(isHostedBadgeUrl(normalizedUrl) ? badgeIssues.BADGE_DOMAIN : "Verify your homepage badge before submitting for free.");
+      return;
+    }
 
     isSyncLockedRef.current = true;
     publicRevisionRef.current += 1;
@@ -399,10 +469,11 @@ export default function useProductSubmission({
         newProd = editingProduct
           ? await updateArenaProduct(editingProduct.id, { ...editable, pricingDetails })
           : await submitArenaProduct({
+              ...(badgeCheck?.proof ? { badgeProof: badgeCheck.proof } : {}),
               ...editable, title: newTitle, tagline: newTagline, url: normalizedUrl,
               makerName, makerTwitter, makerAvatar, category: newCategory || undefined,
               ...(pricingDetails ? { pricingDetails } : {}),
-              platforms: newPlatforms.split(",").map(item => item.trim()).filter(Boolean),
+              platforms,
               makerStory: newMakerStory, feedbackRequest: newFeedbackRequest,
             });
       } else if (editingProduct) {
@@ -486,6 +557,7 @@ export default function useProductSubmission({
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to submit this product.";
+      if (error instanceof ApiRequestError && error.code === "BADGE_RECHECK") setBadgeState(null);
       setSubmitError(message);
       pushToast(message, "info");
     } finally {
@@ -496,7 +568,7 @@ export default function useProductSubmission({
     }
   };
 
-  return { fields, isSubmitOpen, setIsSubmitOpen, submitSource, submitPendingRef, isSubmittingProduct, isSavingDraft,
+  return { fields, slot, badgeKey, badgeCheck, setBadgeState, isSubmitOpen, setIsSubmitOpen, submitSource, submitPendingRef, isSubmittingProduct, isSavingDraft,
     returnToDashboard, changeSubmissionPlan, openEditProduct, closeSubmitModal, submitDialogRef, editingProduct,
     submitError, setSubmitError, serviceDetails, setServiceDetails, normalizedProductUrl, duplicateProduct,
     preparingScreenshot, savePaidDraft, saveSubmissionDraft, preserveOAuthDraft, handleSubmitProduct };
