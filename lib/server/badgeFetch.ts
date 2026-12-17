@@ -1,5 +1,5 @@
 import { resolve4 } from "node:dns/promises";
-import { request } from "node:https";
+import { request, type Agent } from "node:https";
 import { gunzipSync } from "node:zlib";
 import ipaddr from "ipaddr.js";
 import { publicHttpUrl } from "@/lib/site";
@@ -39,7 +39,7 @@ const resourceTypes = {
 
 // Chromium has no direct network access. Pin a public IPv4 address on every
 // hop and keep TLS checks and the Host header bound to the original hostname.
-export async function fetchBadgeAsset(url: URL, kind: keyof typeof resourceTypes, signal: AbortSignal) {
+export async function fetchBadgeAsset(url: URL, kind: keyof typeof resourceTypes, signal: AbortSignal, agent: Agent) {
   const addresses = await resolve4(url.hostname);
   if (!addresses.length || !addresses.every(publicBadgeAddress)) throw new Error("Not a public address");
   const limit = kind === "stylesheet" ? 768_000 : 2_500_000;
@@ -47,7 +47,7 @@ export async function fetchBadgeAsset(url: URL, kind: keyof typeof resourceTypes
   return new Promise<{body: Buffer; type: string; location?: string; csp?: string}>((resolve, reject) => {
     const req = request({
       hostname: addresses[0], servername: url.hostname, path: url.pathname + url.search,
-      agent: false, signal, maxHeaderSize: 32768,
+      agent, signal, maxHeaderSize: 32768,
       headers: { Host: url.hostname, Accept: types.join(", "),
         "Accept-Encoding": "gzip", "User-Agent": "IndieClash-BadgeCheck/1.0 (+https://www.indieclash.com/)" },
     }, res => {

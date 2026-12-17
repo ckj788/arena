@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
+import { Agent } from "node:https";
 import path from "node:path";
-import puppeteer, { type HTTPRequest, type Page } from "puppeteer-core";
+import puppeteer, { type Browser, type HTTPRequest, type Page } from "puppeteer-core";
 import sharp from "sharp";
 import { BADGES, isHostedBadgeUrl, type BadgeIssue } from "@/lib/featuredBadge";
 import { SITE_URL } from "@/lib/site";
@@ -18,10 +19,18 @@ function isHomepage(url: URL, site: string) {
   catch { return false; }
 }
 
+// Concurrent cold requests must not start Chromium while it is still extracting.
+let chromiumPath: Promise<string> | undefined;
 async function launch() {
   const serverless = !!process.env.VERCEL && process.platform === "linux";
   const chromium = serverless ? (await import("@sparticuz/chromium")).default : null;
-  const executablePath = chromium ? await chromium.executablePath() : process.env.UI_BROWSER_PATH ||
+  if (chromium) {
+    chromiumPath ??= chromium.executablePath().catch(error => {
+      chromiumPath = undefined;
+      throw error;
+    });
+  }
+  const executablePath = chromium ? await chromiumPath : process.env.UI_BROWSER_PATH ||
     (process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" :
       process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/chromium");
   const env: Record<string, string> = {};
@@ -39,6 +48,43 @@ async function launch() {
 async function pixels(page: Page, x: number, y: number) {
   const shot = await page.screenshot({ clip: { x, y, width: 188, height: 56 }, captureBeyondViewport: false });
   return sharp(shot).removeAlpha().blur(1).raw().toBuffer();
+}
+
+// Only the bundled reference artwork is shared. Each website gets a fresh
+// browser and must still load its actual badge from the public URL.
+let referenceCache: Promise<Map<string, Buffer>> | undefined;
+async function referencePixels(page: Page) {
+  const sources = await Promise.all(BADGES.map(async badge => {
+    const svg = await readFile(path.join(process.cwd(), "public", badge.path));
+    return '<img style="display:block" src="data:image/svg+xml;base64,' + svg.toString("base64") + '">';
+  }));
+  await page.setContent('<body style="margin:0">' + sources.join("") + '</body>');
+  const shot = await page.screenshot({ clip: { x: 0, y: 0, width: 188, height: 56 * sources.length } });
+  const references = new Map<string, Buffer>();
+  for (const [i, badge] of BADGES.entries()) {
+    const crop = sharp(shot).extract({ left: 0, top: i * 56, width: 188, height: 56 });
+    references.set(badge.url, await crop.removeAlpha().blur(1).raw().toBuffer());
+  }
+  return references;
+}
+
+// For a small client-only shell, discover the script roots without executing
+// anything or loading styles. Other documents keep the static-first path.
+async function shellScripts(page: Page, body: Buffer, home: string) {
+  if (body.length > 65_536) return [];
+  const html = body.toString("utf8");
+  if (!/<script\b/i.test(html) || /<(?:img|base|noscript|template)\b/i.test(html)) return [];
+  return page.evaluate((markup, base) => {
+    const template = document.createElement("template");
+    template.innerHTML = markup;
+    if (!template.content.querySelector("#root:empty, #app:empty, #__next:empty")) return [];
+    return Array.from(template.content.querySelectorAll("script[src]")).flatMap(script => {
+      const type = script.getAttribute("type");
+      if (type && type !== "module" && !type.endsWith("javascript")) return [];
+      try { return [new URL(script.getAttribute("src")!, base).href]; }
+      catch { return []; }
+    });
+  }, html, home);
 }
 
 // Check both hit testing and actual painted pixels. The latter catches e.g.
@@ -119,39 +165,64 @@ async function checkPaint(page: Page, references: Map<string, Buffer>, dynamic: 
   return deviation / actual.length < 8 ? null : "hidden";
 }
 
-export async function verifyVisibleBadge(raw: string): Promise<BadgeIssue | null> {
+export async function verifyVisibleBadge(raw: string, timings: Record<string, number> = {}): Promise<BadgeIssue | null> {
   if (isHostedBadgeUrl(raw)) return "BADGE_DOMAIN";
   const start = new URL("/", badgeTarget(raw));
   const site = start.hostname.replace(/^www\./, "");
   const abort = new AbortController();
   const timeout = setTimeout(() => abort.abort(), 25_000);
-  const browser = await launch().catch(error => { clearTimeout(timeout); throw error; });
-  const close = () => { void browser.close().catch(() => {}); };
+  const started = performance.now();
+  // Keep TLS connections only within this check. Each URL still goes through
+  // the same public IP, hostname and redirect checks, including on reuse.
+  const agent = new Agent({ keepAlive: true, maxFreeSockets: 4 });
+  const downloads = new Map<string, ReturnType<typeof fetchBadgeAsset>>();
+  const first = fetchBadgeAsset(start, "document", AbortSignal.any([abort.signal, AbortSignal.timeout(9000)]), agent)
+    .finally(() => { timings.homepage = performance.now() - started; });
+  downloads.set("document:" + start.href, first);
+  // Observe early failures even if Chromium hasn't finished launching yet.
+  const initial = first.catch(() => null);
+  let browser: Browser | undefined;
+  const close = () => { void browser?.close().catch(() => {}); };
   abort.signal.addEventListener("abort", close, { once: true });
   try {
+    browser = await launch();
+    timings.launch = performance.now() - started;
+    if (abort.signal.aborted) throw new Error("Browser startup timed out");
     const images = new Map<string, Promise<Buffer | null>>();
-    const references = new Map<string, Buffer>();
     const page = await browser.newPage();
-    await page.setJavaScriptEnabled(false);
-    await page.setCacheEnabled(false);
-    await page.setBypassServiceWorker(true);
-    for (const badge of BADGES) {
-      const svg = await readFile(path.join(process.cwd(), "public", badge.path));
-      await page.setContent('<body style="margin:0"><img src="data:image/svg+xml;base64,' + svg.toString("base64") + '"></body>');
-      references.set(badge.url, await pixels(page, 0, 0));
-    }
+    await Promise.all([page.setJavaScriptEnabled(false), page.setCacheEnabled(false),
+      page.setBypassServiceWorker(true), page.setViewport({width:1366, height:900, deviceScaleFactor:1})]);
+    const refStart = performance.now();
+    referenceCache ??= referencePixels(page).catch(error => {
+      referenceCache = undefined;
+      throw error;
+    });
+    const references = await referenceCache;
+    timings.references = performance.now() - refStart;
+    const documentAsset = await initial;
+    if (!documentAsset) return "BADGE_UNREACHABLE";
     await page.setRequestInterception(true);
     let failed = false, invalidHomepage = false, homepageLoaded = false, remaining = 48, bytes = 0;
     let dynamic = false, origin = start.origin;
     const scriptRoots = new Set<string>();
-    // Reuse the exact same document and styles if a client-rendered app needs a second pass.
-    const downloads = new Map<string, ReturnType<typeof fetchBadgeAsset>>();
+    const enableScripts = async (scripts: string[]) => {
+      for (const src of scripts) {
+        if (src.startsWith(origin + "/")) scriptRoots.add(new URL(".", src).href);
+      }
+      if (scriptRoots.size || scripts.includes("")) {
+        dynamic = true;
+        await page.setJavaScriptEnabled(true);
+      }
+    };
+    if (!documentAsset.location) await enableScripts(await shellScripts(page, documentAsset.body, start.href));
     const respond = async (req: HTTPRequest) => {
       if (req.method() !== "GET" || req.frame() !== page.mainFrame()) return req.abort();
       if (req.resourceType() === "image" && references.has(req.url())) {
         let image = images.get(req.url());
         if (!image) {
-          image = fetchPublishedBadge(req.url(), abort.signal).catch(() => null);
+          const imageStart = performance.now();
+          image = fetchPublishedBadge(req.url(), abort.signal).catch(() => null)
+            .finally(() => { timings.badge = performance.now() - imageStart; });
           images.set(req.url(), image);
         }
         const svg = await image;
@@ -174,7 +245,7 @@ export async function verifyVisibleBadge(raw: string): Promise<BadgeIssue | null
       const key = kind + ":" + url.href;
       let download = downloads.get(key);
       if (!download) {
-        download = fetchBadgeAsset(url, kind, abort.signal);
+        download = fetchBadgeAsset(url, kind, abort.signal, agent);
         downloads.set(key, download);
       }
       const asset = await download;
@@ -210,33 +281,31 @@ export async function verifyVisibleBadge(raw: string): Promise<BadgeIssue | null
       });
     });
     const inspectHomepage = async (): Promise<BadgeIssue | "hidden" | "loading" | { broken: string } | null> => {
+      const navStart = performance.now();
       try {
         await page.goto(start.href, { waitUntil: "load", timeout: 9000 });
       } catch (error) {
         if (invalidHomepage) return "BADGE_HOMEPAGE";
         if (!homepageLoaded && !abort.signal.aborted) return "BADGE_UNREACHABLE";
         throw error;
+      } finally {
+        timings[dynamic ? "dynamic" : "static"] = performance.now() - navStart;
       }
       if (invalidHomepage || !isHomepage(new URL(page.url()), site)) return "BADGE_HOMEPAGE";
       if (failed) throw new Error("Incomplete render");
+      const paintStart = performance.now();
       const issue = await checkPaint(page, references, dynamic);
+      timings.paint = performance.now() - paintStart;
       if (invalidHomepage || !isHomepage(new URL(page.url()), site)) return "BADGE_HOMEPAGE";
       return issue;
     };
-    await page.setViewport({width:1366, height:900, deviceScaleFactor:1});
     let issue = await inspectHomepage();
-    if (issue === "BADGE_CODE") {
+    if (issue === "BADGE_CODE" && !dynamic) {
       const scripts = await page.evaluate(() => Array.from(document.scripts)
         .filter(s => !s.type || s.type === "module" || s.type.endsWith("javascript"))
         .map(s => s.src));
-      for (const src of scripts) {
-        if (src.startsWith(origin + "/")) scriptRoots.add(new URL(".", src).href);
-      }
-      if (scriptRoots.size || scripts.includes("")) {
-        dynamic = true;
-        await page.setJavaScriptEnabled(true);
-        issue = await inspectHomepage();
-      }
+      await enableScripts(scripts);
+      if (dynamic) issue = await inspectHomepage();
     }
     if (issue && typeof issue === "object") {
       return images.has(issue.broken) ? "BADGE_ASSET" : "BADGE_IMAGE";
@@ -250,6 +319,8 @@ export async function verifyVisibleBadge(raw: string): Promise<BadgeIssue | null
     clearTimeout(timeout);
     abort.signal.removeEventListener("abort", close);
     abort.abort();
-    await browser.close().catch(() => {});
+    agent.destroy();
+    await browser?.close().catch(() => {});
+    timings.verify = performance.now() - started;
   }
 }

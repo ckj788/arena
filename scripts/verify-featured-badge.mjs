@@ -104,7 +104,9 @@ console.log("PASS fixed 60px navigation covers top badge but leaves footer visib
 scripts.set("/app.js", 'import("./home.js")');
 const shell = '<div id="root"></div><script type="module" src="/app.js"></script>';
 html = shell + '<footer>' + black + '</footer>';
-assert.equal(await renderer.verifyVisibleBadge(url), null);
+const staticTimings = {};
+assert.equal(await renderer.verifyVisibleBadge(url, staticTimings), null);
+assert.ok("static" in staticTimings && !("dynamic" in staticTimings));
 assert.deepEqual(scriptRequests, [], "Static badge needs no scripts");
 for (const [label, markup, expected] of [
   ["lazy footer", black, null],
@@ -118,10 +120,20 @@ for (const [label, markup, expected] of [
   scriptRequests.length = 0;
   html = shell + '<script src="https://third.example.org/tracking.js"></script>';
   scripts.set("/home.js", 'setTimeout(() => document.getElementById("root").innerHTML = ' + JSON.stringify(content+"<footer>"+markup+"</footer>") + ', 100)');
-  assert.equal(await renderer.verifyVisibleBadge(url), expected, label);
+  const timings = {};
+  assert.equal(await renderer.verifyVisibleBadge(url, timings), expected, label);
+  assert.ok("dynamic" in timings && !("static" in timings), "Empty app shells need only one render");
   assert.deepEqual(scriptRequests, [root+"app.js",root+"home.js"]);
   console.log("PASS rendered homepage",label);
 }
+html = shell + '<img src="/unrelated.png" alt="">';
+scripts.set("/home.js", 'document.getElementById("root").innerHTML = ' + JSON.stringify(black));
+const mixedTimings = {};
+pages.length = 0;
+assert.equal(await renderer.verifyVisibleBadge(url, mixedTimings), null);
+assert.ok("static" in mixedTimings && "dynamic" in mixedTimings);
+assert.deepEqual(pages, [root], "The dynamic fallback reuses the homepage from this attempt");
+console.log("PASS static, client-only and mixed homepage render paths");
 for (const [label, rules, markup=black, expected="BADGE_DESKTOP"] of cases) {
   css = rules;
   html = '<!doctype html><link rel="stylesheet" href="/base.css"><div style="height:1800px"></div><footer>'+markup+'</footer>';
@@ -279,6 +291,9 @@ try {
   assert.equal(response.status,200);
   assert.deepEqual(pages,[root]);
   assert.equal(response.headers.get("Cache-Control"),"private, no-store");
+  const timing = response.headers.get("Server-Timing");
+  assert.match(timing, /^[a-z]+;dur=\d+(, [a-z]+;dur=\d+)*$/);
+  for (const name of ["auth", "begin", "verify", "save", "total"]) assert.ok(timing.includes(name+";dur="));
   const {proof}=await response.json();
   assert.ok(proof);
   assert.equal((await verify.POST({url})).status,429);
