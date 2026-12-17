@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { Agent } from "node:https";
 import path from "node:path";
+import { after } from "next/server";
 import puppeteer, { type Browser, type HTTPRequest, type Page } from "puppeteer-core";
 import sharp from "sharp";
 import { BADGES, isHostedBadgeUrl, type BadgeIssue } from "@/lib/featuredBadge";
@@ -20,9 +21,9 @@ function isHomepage(url: URL, site: string) {
 }
 
 // Concurrent cold requests must not start Chromium while it is still extracting.
+const serverless = !!process.env.VERCEL && process.platform === "linux";
 let chromiumPath: Promise<string> | undefined;
 async function launch() {
-  const serverless = !!process.env.VERCEL && process.platform === "linux";
   const chromium = serverless ? (await import("@sparticuz/chromium")).default : null;
   if (chromium) {
     chromiumPath ??= chromium.executablePath().catch(error => {
@@ -40,13 +41,35 @@ async function launch() {
   return puppeteer.launch({
     executablePath, headless: true, pipe: true, env, timeout: 9000, protocolTimeout: 8000,
     args: [...(chromium?.args ?? []).filter(a => !["--disable-web-security", "--allow-running-insecure-content"].includes(a)),
+      // Avoid routing every animated layer through SwiftShader on CPU-only
+      // instances. Keep page scripts, WebGL, animations and hit testing intact.
+      "--disable-gpu-compositing", "--disable-gpu-rasterization",
       "--proxy-server=http://127.0.0.1:1", "--proxy-bypass-list=<-loopback>",
       "--host-resolver-rules=MAP * ~NOTFOUND", "--disable-background-networking", "--disable-extensions"],
   });
 }
 
+async function disposeBrowser(browser: Browser) {
+  const start = performance.now();
+  const child = serverless ? browser.process() : null;
+  // Each attempt owns one isolated, single-process serverless Chromium.
+  // Bound shutdown if the compositor stops responding to Browser.close.
+  const timer = child && setTimeout(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  }, 1000);
+  try {
+    await browser.close();
+  } catch {
+    if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  } finally {
+    if (timer) clearTimeout(timer);
+    const close = performance.now() - start;
+    if (close >= 500) console.info("[badge] slow cleanup (ms)", { close });
+  }
+}
+
 async function pixels(page: Page, x: number, y: number) {
-  const shot = await page.screenshot({ clip: { x, y, width: 188, height: 56 }, captureBeyondViewport: false });
+  const shot = await page.screenshot({ clip: { x, y, width: 188, height: 56 }, captureBeyondViewport: false, optimizeForSpeed: true });
   return sharp(shot).removeAlpha().blur(1).raw().toBuffer();
 }
 
@@ -152,12 +175,16 @@ async function inspectRenderedBadge(page: Page, sources: string[]) {
   }
 }
 
-async function checkPaint(page: Page, references: Map<string, Buffer>, dynamic: boolean) {
+async function checkPaint(page: Page, references: Map<string, Buffer>, dynamic: boolean, timings: Record<string, number>) {
   const sources = [...references.keys()];
+  const start = performance.now();
   const result = dynamic ? await inspectRenderedBadge(page, sources) : await page.evaluate(inspectBadge, sources, SITE_URL + "/", false);
+  timings.visibility = performance.now() - start;
   if (typeof result === "string") return result;
   if (result.broken !== undefined) return { broken: result.broken };
+  const capture = performance.now();
   const actual = await pixels(page, result.x, result.y);
+  timings.capture = performance.now() - capture;
   const reference = references.get(result.src);
   if (!reference || actual.length !== reference.length) return "hidden";
   let deviation = 0;
@@ -182,17 +209,20 @@ export async function verifyVisibleBadge(raw: string, timings: Record<string, nu
   // Observe early failures even if Chromium hasn't finished launching yet.
   const initial = first.catch(() => null);
   let browser: Browser | undefined;
-  const close = () => { void browser?.close().catch(() => {}); };
+  let cleanup: Promise<void> | undefined;
+  const close = () => { if (browser) cleanup ??= disposeBrowser(browser); };
   abort.signal.addEventListener("abort", close, { once: true });
   try {
     browser = await launch();
     timings.launch = performance.now() - started;
     if (abort.signal.aborted) throw new Error("Browser startup timed out");
     const images = new Map<string, Promise<Buffer | null>>();
-    const page = await browser.newPage();
+    // Puppeteer already started a blank tab in this brand new browser.
+    const page = (await browser.pages()).find(tab => tab.url() === "about:blank") ?? await browser.newPage();
     await Promise.all([page.setJavaScriptEnabled(false), page.setCacheEnabled(false),
       page.setBypassServiceWorker(true), page.setViewport({width:1366, height:900, deviceScaleFactor:1})]);
     const refStart = performance.now();
+    timings.setup = refStart - started - timings.launch;
     referenceCache ??= referencePixels(page).catch(error => {
       referenceCache = undefined;
       throw error;
@@ -294,11 +324,12 @@ export async function verifyVisibleBadge(raw: string, timings: Record<string, nu
       if (invalidHomepage || !isHomepage(new URL(page.url()), site)) return "BADGE_HOMEPAGE";
       if (failed) throw new Error("Incomplete render");
       const paintStart = performance.now();
-      const issue = await checkPaint(page, references, dynamic);
+      const issue = await checkPaint(page, references, dynamic, timings);
       timings.paint = performance.now() - paintStart;
       if (invalidHomepage || !isHomepage(new URL(page.url()), site)) return "BADGE_HOMEPAGE";
       return issue;
     };
+    timings.ready = performance.now() - started;
     let issue = await inspectHomepage();
     if (issue === "BADGE_CODE" && !dynamic) {
       const scripts = await page.evaluate(() => Array.from(document.scripts)
@@ -320,7 +351,11 @@ export async function verifyVisibleBadge(raw: string, timings: Record<string, nu
     abort.signal.removeEventListener("abort", close);
     abort.abort();
     agent.destroy();
-    await browser?.close().catch(() => {});
+    close();
+    // Network access has stopped and the verdict is final. Start closing now,
+    // but let Next keep the worker alive for cleanup without delaying the save.
+    if (serverless && cleanup) after(cleanup);
+    else await cleanup;
     timings.verify = performance.now() - started;
   }
 }

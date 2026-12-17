@@ -8,13 +8,13 @@ import ts from "typescript";
 import { PGlite } from "@electric-sql/pglite";
 
 const require = createRequire(import.meta.url);
-function load(file, mocks = {}, fetchImpl = globalThis.fetch) {
+function load(file, mocks = {}, fetchImpl = globalThis.fetch, runtime = process) {
   const mod = { exports: {} };
   const { outputText } = ts.transpileModule(fs.readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
   });
-  new Function("exports","module","require","fetch",outputText)(mod.exports,mod,
-    name => name === "server-only" ? {} : mocks[name] ?? require(name), fetchImpl);
+  new Function("exports","module","require","fetch","process",outputText)(mod.exports,mod,
+    name => name === "server-only" ? {} : mocks[name] ?? require(name), fetchImpl, runtime);
   return mod.exports;
 }
 const site = load("lib/site.ts");
@@ -41,7 +41,7 @@ let html, css, redirect, fetchCount = 0;
 const pages = [];
 const scripts = new Map();
 const scriptRequests = [];
-const renderer = load("lib/server/badgeRenderer.ts", {
+const rendererMocks = {
   "@/lib/site":site, "@/lib/featuredBadge":badge,
   "./badgeFetch": { ...network, async fetchBadgeAsset(url, kind) {
     fetchCount++;
@@ -57,7 +57,8 @@ const renderer = load("lib/server/badgeRenderer.ts", {
     }
     return { type:style?"text/css":"text/html", body:Buffer.from(style?css:html) };
   } },
-});
+};
+const renderer = load("lib/server/badgeRenderer.ts", rendererMocks);
 const cases = [
   ["visible in footer","",black,null],
   ["legacy account code","",white.replace("<a ", '<a data-indie-clash="0123456789abcdef0123456789abcdef" '),null],
@@ -134,6 +135,39 @@ assert.equal(await renderer.verifyVisibleBadge(url, mixedTimings), null);
 assert.ok("static" in mixedTimings && "dynamic" in mixedTimings);
 assert.deepEqual(pages, [root], "The dynamic fallback reuses the homepage from this attempt");
 console.log("PASS static, client-only and mixed homepage render paths");
+// Run the serverless cleanup path against a real local render, but simulate a
+// slow shutdown. Never send a signal to a real process in this test.
+{
+  const puppeteer = require("puppeteer-core").default;
+  let cleanup, closed, forced = false;
+  const slowRenderer = load("lib/server/badgeRenderer.ts", {
+    ...rendererMocks,
+    "next/server": { after(task) { cleanup = task; } },
+    "@sparticuz/chromium": { args: [], executablePath: async () => "fixture" },
+    "puppeteer-core": { async launch(options) {
+      const browser = await puppeteer.launch({ ...options, executablePath: process.env.UI_BROWSER_PATH ||
+        (process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" :
+          process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : "/usr/bin/chromium") });
+      return {
+        pages: () => browser.pages(), newPage: () => browser.newPage(),
+        process: () => ({ exitCode:null, signalCode:null, kill() { forced = true; closed(); } }),
+        async close() {
+          const blocked = new Promise(resolve => { closed = resolve; });
+          await browser.close();
+          await blocked;
+        },
+      };
+    } },
+  }, globalThis.fetch, { env:{ ...process.env, VERCEL:"1" }, platform:"linux", cwd:process.cwd });
+  html = "<footer>" + black + "</footer>";
+  const timings = {};
+  assert.equal(await slowRenderer.verifyVisibleBadge(url, timings), null);
+  assert.ok(cleanup && !forced, "Verification must not wait for a stuck shutdown");
+  assert.ok("setup" in timings && "capture" in timings && "visibility" in timings);
+  await cleanup;
+  assert.ok(forced, "Hung serverless browser cleanup is bounded");
+  console.log("PASS verification returns before slow browser cleanup");
+}
 for (const [label, rules, markup=black, expected="BADGE_DESKTOP"] of cases) {
   css = rules;
   html = '<!doctype html><link rel="stylesheet" href="/base.css"><div style="height:1800px"></div><footer>'+markup+'</footer>';
